@@ -94,6 +94,27 @@ describe('a word replaced by the input method (insertReplacementText)', () => {
     expect(t.line()).toBe('vi\u1ec7t')
   })
 
+  it('drops the Delete xterm sends on its own after a key the input method took, but not a real Backspace or ours', () => {
+    const t = fakeTerm()
+    const f = followReplacements(t)
+    const key = (keyCode: number) => t.textarea.dispatchEvent(new KeyboardEvent('keydown', {keyCode}))
+    key(229)
+    expect(f.strayDelete('\x7f')).toBe(true)
+    expect(f.strayDelete('a')).toBe(false)
+    key(8)
+    expect(f.strayDelete('\x7f')).toBe(false)
+  })
+
+  it('keeps the word as composed text, so the Backspaces count what the shell has', () => {
+    const sent: string[] = []
+    const t = fakeTerm()
+    t.input = (d: string) => { sent.push(d) }
+    followReplacements(t)
+    t.emit('e\u0302') // the shell gets "\u00ea" (one letter), so one Backspace is enough
+    t.textarea.dispatchEvent(new InputEvent('input', {inputType: 'insertReplacementText', data: '\u1ec5'}))
+    expect(sent).toEqual(['\x7f\u1ec5'])
+  })
+
   it('does nothing without the hidden text box', () => {
     expect(() => followReplacements({onData: () => ({dispose() {}}), input() {}})()).not.toThrow()
   })

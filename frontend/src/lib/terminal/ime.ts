@@ -22,17 +22,27 @@ export interface ComposingTerm {
  * event. xterm.js ignores those events, so only the first letter of each word and the spaces reached the shell:
  * "gõ tiếng việt" arrived as "g t v". Here the word as the shell has it is tracked, and every replacement sends what
  * differs: backspaces for the letters that changed, then the new letters (what Unikey or OpenKey do too).
- * Returns what undoes it.
+ * Returns what undoes it; its `strayDelete(d)` tells the one Delete that xterm sends by itself (see below) so the caller can drop it.
+ *
+ * xterm also watches that text box after a key the input method took (keyCode 229): when the box got shorter it sends a
+ * Delete of its own. When Telex ends a word at the space the box is rewritten, so that Delete reached the shell on top of
+ * ours and ate the last letter ("Nguyễn " became "Nguyễ ").
  */
-export function followReplacements(t: ComposingTerm): () => void {
+export type ImeFollow = (() => void) & {strayDelete(d: string): boolean}
+
+export function followReplacements(t: ComposingTerm): ImeFollow {
   const ta = t.textarea
-  if (!ta) return () => {}
+  const noop = Object.assign(() => {}, {strayDelete: () => false})
+  if (!ta) return noop
   let word = '' // the word typed so far, as the shell has it
   let ours = false // data that we send ourselves is not xterm's
+  let imeKeyAt = -Infinity // when the input method last took a key
+  const onKey = (e: Event) => { imeKeyAt = (e as KeyboardEvent).keyCode === 229 ? Date.now() : -Infinity }
+  ta.addEventListener('keydown', onKey, true)
   const sub = t.onData(d => {
     if (ours) return
-    // letters extend the word; a space, Enter, Backspace, a control key or an escape sequence ends it
-    word = /^[^\s\u0000-\u001f\u007f]+$/.test(d) ? word + d : ''
+    // letters extend the word (as the shell has it: composed); a space, Enter, Backspace, a control key or an escape sequence ends it
+    word = /^[^\s\u0000-\u001f\u007f]+$/.test(d) ? word + composedInput(d) : ''
   })
   const onInput = (e: Event) => {
     const ev = e as InputEvent
@@ -48,7 +58,8 @@ export function followReplacements(t: ComposingTerm): () => void {
     try { t.input(out, true) } finally { ours = false }
   }
   ta.addEventListener('input', onInput)
-  return () => { ta.removeEventListener('input', onInput); sub.dispose() }
+  const off = () => { ta.removeEventListener('input', onInput); ta.removeEventListener('keydown', onKey, true); sub.dispose() }
+  return Object.assign(off, {strayDelete: (d: string) => !ours && d === '\x7f' && Date.now() - imeKeyAt < 100})
 }
 
 /**
