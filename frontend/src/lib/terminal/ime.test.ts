@@ -115,6 +115,22 @@ describe('a word replaced by the input method (insertReplacementText)', () => {
     expect(sent).toEqual(['\x7f\u1ec5'])
   })
 
+  it('completes a key whose name is the whole text: xterm sent "\u1ec5", the input event has "\u1ec5n"', () => {
+    const t = fakeTerm()
+    followReplacements(t)
+    t.emit('N'); t.emit('\x7f'); t.emit('\x7f'); t.emit('\u1ec5') // what xterm made of the keys
+    t.textarea.dispatchEvent(new InputEvent('input', {inputType: 'insertText', data: '\u1ec5n'}))
+    expect(t.line()).toBe('\u1ec5n')
+  })
+
+  it('adds nothing when xterm sent all of a typed letter', () => {
+    const t = fakeTerm()
+    followReplacements(t)
+    t.emit('V')
+    t.textarea.dispatchEvent(new InputEvent('input', {inputType: 'insertText', data: 'V'}))
+    expect(t.line()).toBe('V')
+  })
+
   it('does nothing without the hidden text box', () => {
     expect(() => followReplacements({onData: () => ({dispose() {}}), input() {}})()).not.toThrow()
   })
