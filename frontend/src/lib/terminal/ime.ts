@@ -36,16 +36,48 @@ export function followReplacements(t: ComposingTerm): ImeFollow {
   if (!ta) return noop
   let word = '' // the word typed so far, as the shell has it
   let ours = false // data that we send ourselves is not xterm's
+  const recent: Array<{at: number; d: string}> = [] // what xterm sent just now (not ours)
   let imeKeyAt = -Infinity // when the input method last took a key
   const onKey = (e: Event) => { imeKeyAt = (e as KeyboardEvent).keyCode === 229 ? Date.now() : -Infinity }
   ta.addEventListener('keydown', onKey, true)
+  const logKey = (e: Event) => { const k = e as KeyboardEvent; imeLog('keydown', {key: k.key, code: k.code, keyCode: k.keyCode, composing: k.isComposing, value: ta.value}) }
+  const logInput = (e: Event) => { const i = e as InputEvent; imeLog('input', {type: i.inputType, data: i.data, composing: i.isComposing, value: ta.value}) }
+  const logComp = (e: Event) => imeLog(e.type, {data: (e as CompositionEvent).data, value: ta.value})
+  ta.addEventListener('keydown', logKey, true)
+  ta.addEventListener('input', logInput, true)
+  for (const n of ['compositionstart', 'compositionupdate', 'compositionend']) ta.addEventListener(n, logComp, true)
   const sub = t.onData(d => {
+    imeLog('xterm-data', {d, ours})
     if (ours) return
+    const now = Date.now()
+    recent.push({at: now, d})
+    while (recent.length && now - recent[0].at > 200) recent.shift()
     // letters extend the word (as the shell has it: composed); a space, Enter, Backspace, a control key or an escape sequence ends it
     word = /^[^\s\u0000-\u001f\u007f]+$/.test(d) ? word + composedInput(d) : ''
   })
+  const send = (out: string) => {
+    ours = true
+    try { t.input(out, true) } finally { ours = false }
+  }
   const onInput = (e: Event) => {
     const ev = e as InputEvent
+    if (ev.inputType === 'insertText' && ev.data) {
+      // Another macOS input method presses Backspace for the letters it changes and then "types" a key whose name is the
+      // whole new text ("ễn"). xterm takes a name that long for a key and sends only part of it ("ễ"); the input event
+      // has all of it, so what is missing is sent here.
+      const now = Date.now()
+      let got = ''
+      for (let i = recent.length - 1; i >= 0 && now - recent[i].at < 50 && /^[^\u0000-\u001f\u007f]+$/.test(recent[i].d); i--) got = recent[i].d + got
+      const want = ev.data.normalize('NFC')
+      const have = composedInput(got)
+      if (have && want.length > have.length && want.startsWith(have)) {
+        const rest = want.slice(have.length)
+        imeLog('we-complete', {got, want, rest})
+        word += rest
+        send(rest)
+      }
+      return
+    }
     if (ev.inputType !== 'insertReplacementText' || !ev.data) return
     const want = Array.from(ev.data.normalize('NFC'))
     const have = Array.from(word)
@@ -54,11 +86,15 @@ export function followReplacements(t: ComposingTerm): ImeFollow {
     const out = '\x7f'.repeat(have.length - same) + want.slice(same).join('')
     word = want.join('')
     if (!out) return
-    ours = true
-    try { t.input(out, true) } finally { ours = false }
+    imeLog('we-send', {out, word: have.join('')})
+    send(out)
   }
   ta.addEventListener('input', onInput)
-  const off = () => { ta.removeEventListener('input', onInput); ta.removeEventListener('keydown', onKey, true); sub.dispose() }
+  const off = () => { ta.removeEventListener('input', onInput); ta.removeEventListener('keydown', onKey, true)
+    ta.removeEventListener('keydown', logKey, true); ta.removeEventListener('input', logInput, true)
+    for (const n of ['compositionstart', 'compositionupdate', 'compositionend']) ta.removeEventListener(n, logComp, true)
+    sub.dispose()
+  }
   return Object.assign(off, {strayDelete: (d: string) => !ours && d === '\x7f' && Date.now() - imeKeyAt < 100})
 }
 
@@ -70,4 +106,24 @@ export function followReplacements(t: ComposingTerm): ImeFollow {
 export function imeColours(el: HTMLElement | null, theme: {foreground?: string; background?: string}) {
   el?.style.setProperty('--ime-bg', theme.foreground || '#ffffff')
   el?.style.setProperty('--ime-fg', theme.background || '#000000')
+}
+
+/**
+ * A recording of what the input method does, for finding out why a letter is lost. Off until Ctrl+Alt+Shift+L is pressed in
+ * a terminal; pressed again it stops and puts the text on the clipboard. It is kept in memory only (it holds what was typed).
+ */
+let imeLogOn = false
+let imeLogLines: string[] = []
+let imeLogT0 = 0
+export function imeLog(kind: string, detail: unknown) {
+  if (!imeLogOn) return
+  const now = performance.now()
+  if (!imeLogT0) imeLogT0 = now
+  imeLogLines.push(`${Math.round(now - imeLogT0)}ms ${kind} ${JSON.stringify(detail)}`)
+}
+/** Starts or stops the recording; returns the text when it stops, null when it starts. */
+export function toggleImeLog(): string | null {
+  if (!imeLogOn) { imeLogOn = true; imeLogLines = []; imeLogT0 = 0; return null }
+  imeLogOn = false
+  return imeLogLines.join('\n')
 }

@@ -19,7 +19,7 @@ import {AuthPrompt} from '../ui/AuthPrompt'
 import {useConfirm} from '../ui/Confirm'
 import type {AuthChallenge, ClosedInfo, HostKeyPrompt} from '../types'
 import {useT} from '../i18n'
-import {composedInput, followReplacements, imeColours, type ComposingTerm} from './ime'
+import {composedInput, followReplacements, imeColours, imeLog, toggleImeLog, type ComposingTerm} from './ime'
 
 /** how many parsed bytes are reported to the backend at once (flow control); a smaller rest is reported after 20 ms */
 const ACK_EVERY = 128 * 1024
@@ -268,7 +268,9 @@ export function TerminalPane(p: Props) {
       })
     }
     tm.onData(raw => {
-      if (unfollowIme.strayDelete(raw)) return
+      const stray = unfollowIme.strayDelete(raw)
+      imeLog('to-shell', {raw, dropped: stray})
+      if (stray) return
       const d = composedInput(raw)
       if (stateRef.current === 'ready') {
         suggester?.feed(d)
@@ -294,6 +296,12 @@ export function TerminalPane(p: Props) {
     })
     tm.attachCustomKeyEventHandler(e => {
       if (e.type !== 'keydown') return true
+      if (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'KeyL') { // recording of the input method, see imeLog
+        const text = toggleImeLog()
+        if (text !== null) copyText(text)
+        e.preventDefault()
+        return false
+      }
       if (suggester?.handleKey(e)) return false
       if (matches(e, searchCombo.current)) {
         setShowSearch(v => !v)
