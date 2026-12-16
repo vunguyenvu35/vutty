@@ -268,6 +268,7 @@ export function TerminalPane(p: Props) {
       })
     }
     tm.onData(raw => {
+      if (unfollowIme.strayDelete(raw)) return
       const d = composedInput(raw)
       if (stateRef.current === 'ready') {
         suggester?.feed(d)
