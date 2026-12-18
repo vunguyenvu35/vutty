@@ -512,6 +512,12 @@ export default function App({initial}: {/** an app window opened for this place 
     if (!(await confirm(t('Delete snippet "{name}"?', {name: s.label}), {confirmLabel: t('Delete'), danger: true}))) return
     try { await be.snippets.remove(s.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
   }
+  const dupSnippet = async (s: Snippet) => {
+    try {
+      await be.snippets.save({label: uniqueTitle(snippets.map(x => ({title: x.label})), s.label), description: s.description, script: s.script})
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
   /** Changing page discards an open panel (New host, New group, New snippet, forwards…). */
   const changePage = (p: Page) => {
     if (p !== page) { setPage(p); setDialog(null) }
@@ -670,7 +676,7 @@ export default function App({initial}: {/** an app window opened for this place 
             )}
             {page === 'snippets' && (
               <SnippetsPage snippets={snippets} canRun={tabs.some(isTerminalTab)} onNew={() => setDialog({k: 'snippet'})}
-                onRun={runSnippet} onRunOnHosts={s => setRunHosts({snippet: s})} onEdit={s => setDialog({k: 'snippet', snippet: s})} onDelete={delSnippet} />
+                onRun={runSnippet} onRunOnHosts={s => setRunHosts({snippet: s})} onEdit={s => setDialog({k: 'snippet', snippet: s})} onDuplicate={dupSnippet} onDelete={delSnippet} />
             )}
             {page === 'knownhosts' && <KnownHostsPage />}
             {page === 'logs' && <LogsPage />}

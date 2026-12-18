@@ -1,6 +1,6 @@
 import {useMemo, useState} from 'react'
 import {Snippet} from '../types'
-import {IconBraces, IconCopy, IconEdit, IconPlay, IconPlus, IconServer, IconTrash} from '../ui/Icons'
+import {IconBraces, IconCopy, IconDuplicate, IconEdit, IconPlay, IconPlus, IconServer, IconTrash} from '../ui/Icons'
 import {byName, ListToolbar, usePref, VIEWS, type SortOption} from '../ui/ListTools'
 import {useT, type TFn} from '../i18n'
 
@@ -13,6 +13,7 @@ interface Props {
   /** run a snippet (or a command typed there) on several hosts at once */
   onRunOnHosts?(s?: Snippet): void
   onEdit(s: Snippet): void
+  onDuplicate(s: Snippet): void
   onDelete(s: Snippet): void
 }
 
@@ -60,6 +61,7 @@ export function SnippetsPage(p: Props) {
               {p.onRunOnHosts && <button className="icon ghost" aria-label={t('Run {name} on hosts', {name: s.label})} title={t('Run on several hosts')} onClick={() => p.onRunOnHosts!(s)}><IconServer size={14} /></button>}
               <button className="icon ghost" aria-label={t('Paste {name}', {name: s.label})} title={t('Type without pressing Enter')} onClick={() => p.onRun(s, false)}><IconCopy size={14} /></button>
               <button className="icon ghost" aria-label={t('Edit {name}', {name: s.label})} onClick={() => p.onEdit(s)}><IconEdit size={14} /></button>
+              <button className="icon ghost" aria-label={t('Duplicate {name}', {name: s.label})} title={t('Make a copy of this snippet')} onClick={() => p.onDuplicate(s)}><IconDuplicate size={14} /></button>
               <button className="icon ghost danger" aria-label={t('Delete {name}', {name: s.label})} onClick={() => p.onDelete(s)}><IconTrash size={14} /></button>
             </div>
           </div>

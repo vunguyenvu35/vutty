@@ -11,7 +11,7 @@ const s2: Snippet = {id: 's2', label: 'Disk', description: 'free space', script:
 
 describe('SnippetsPage', () => {
   function setup(canRun = true, snippets = [s1, s2]) {
-    const cb = {onNew: vi.fn(), onRun: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn()}
+    const cb = {onNew: vi.fn(), onRun: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(), onDelete: vi.fn()}
     render(<SnippetsPage snippets={snippets} canRun={canRun} {...cb} />)
     return cb
   }
@@ -28,10 +28,12 @@ describe('SnippetsPage', () => {
     await userEvent.click(screen.getByLabelText('Run Disk'))
     await userEvent.click(screen.getByLabelText('Paste Disk'))
     await userEvent.click(screen.getByLabelText('Edit Disk'))
+    await userEvent.click(screen.getByLabelText('Duplicate Disk'))
     await userEvent.click(screen.getByLabelText('Delete Disk'))
     await userEvent.click(screen.getByRole('button', {name: 'New snippet'}))
     expect(cb.onRun.mock.calls).toEqual([[s2, true], [s2, false]])
     expect(cb.onEdit).toHaveBeenCalledWith(s2)
+    expect(cb.onDuplicate).toHaveBeenCalledWith(s2)
     expect(cb.onDelete).toHaveBeenCalledWith(s2)
     expect(cb.onNew).toHaveBeenCalled()
   })
@@ -126,7 +128,7 @@ describe('SnippetsPage: filter, sort and view', () => {
   const sn = (id: string, label: string, script: string, updated_at?: string, description?: string): Snippet => ({id, label, script, updated_at, description})
   const list = [sn('1', 'Disk usage', 'df -h', '2026-10-01T00:00:00Z'), sn('2', 'Docker clean', 'docker system prune', '2026-10-20T00:00:00Z', 'free space'), sn('3', 'Alpha tail', 'tail -f /var/log/syslog', '2026-10-10T00:00:00Z')]
   const labels = () => within(screen.getByRole('list', {name: 'Snippets'})).getAllByRole('listitem').map(c => c.querySelector('.label')?.textContent)
-  const mount = () => render(<SnippetsPage snippets={list} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />)
+  const mount = () => render(<SnippetsPage snippets={list} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} />)
   beforeEach(() => localStorage.clear())
 
   it('is sorted by name to begin with, and Name Z–A and Recently changed reorder it', async () => {
@@ -164,7 +166,7 @@ describe('SnippetsPage: filter, sort and view', () => {
   })
 
   it('shows no toolbar when there is nothing to filter', () => {
-    render(<SnippetsPage snippets={[]} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    render(<SnippetsPage snippets={[]} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByLabelText('Search snippets')).toBeNull()
   })
 })
