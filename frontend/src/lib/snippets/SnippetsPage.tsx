@@ -1,7 +1,8 @@
 import {useMemo, useState} from 'react'
 import {Snippet} from '../types'
-import {IconBraces, IconCopy, IconDuplicate, IconEdit, IconPlay, IconPlus, IconServer, IconTrash} from '../ui/Icons'
+import {IconBraces, IconMore, IconPlay, IconPlus, IconServer} from '../ui/Icons'
 import {byName, ListToolbar, usePref, VIEWS, type SortOption} from '../ui/ListTools'
+import {CtxMenu, useCardMenu, type CtxMenuAction} from '../ui/CtxMenu'
 import {useT, type TFn} from '../i18n'
 
 interface Props {
@@ -29,6 +30,7 @@ export function SnippetsPage(p: Props) {
   const [q, setQ] = useState('')
   const [sort, setSort] = usePref<Sort>('vutty.snippets.sort', SORT_VALUES, 'name')
   const [view, setView] = usePref('vutty.snippets.view', VIEWS, 'grid')
+  const menu = useCardMenu<string>()
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const list = p.snippets.filter(s => !needle || (s.label + '\n' + (s.description ?? '') + '\n' + s.script).toLowerCase().includes(needle))
@@ -50,7 +52,7 @@ export function SnippetsPage(p: Props) {
       {p.snippets.length > 0 && <ListToolbar what={t('snippets')} query={q} onQuery={setQ} sort={sort} sortOptions={sortOptions(t)} onSort={setSort} view={view} onView={setView} />}
       <div className={'cards' + (view === 'list' ? ' as-list' : '')} role="list" aria-label={t('Snippets')} data-view={view}>
         {shown.map(s => (
-          <div key={s.id} className="card snippet" role="listitem" onDoubleClick={() => p.onEdit(s)}>
+          <div key={s.id} className="card snippet" role="listitem" onDoubleClick={() => p.onEdit(s)} onContextMenu={menu.onContextMenu(s.id)}>
             <span className="tile"><IconBraces size={20} /></span>
             <div className="meta">
               <div className="label">{s.label}</div>
@@ -58,15 +60,23 @@ export function SnippetsPage(p: Props) {
             </div>
             <div className="actions always">
               <button className="icon ghost" aria-label={t('Run {name}', {name: s.label})} title={t('Run in the focused terminal')} onClick={() => p.onRun(s, true)}><IconPlay size={14} /></button>
-              {p.onRunOnHosts && <button className="icon ghost" aria-label={t('Run {name} on hosts', {name: s.label})} title={t('Run on several hosts')} onClick={() => p.onRunOnHosts!(s)}><IconServer size={14} /></button>}
-              <button className="icon ghost" aria-label={t('Paste {name}', {name: s.label})} title={t('Type without pressing Enter')} onClick={() => p.onRun(s, false)}><IconCopy size={14} /></button>
-              <button className="icon ghost" aria-label={t('Edit {name}', {name: s.label})} onClick={() => p.onEdit(s)}><IconEdit size={14} /></button>
-              <button className="icon ghost" aria-label={t('Duplicate {name}', {name: s.label})} title={t('Make a copy of this snippet')} onClick={() => p.onDuplicate(s)}><IconDuplicate size={14} /></button>
-              <button className="icon ghost danger" aria-label={t('Delete {name}', {name: s.label})} onClick={() => p.onDelete(s)}><IconTrash size={14} /></button>
+              <button className="icon ghost" aria-label={t('More actions for {name}', {name: s.label})} title={t('More actions')} aria-haspopup="menu" onClick={menu.onMore(s.id)}><IconMore size={14} /></button>
             </div>
           </div>
         ))}
       </div>
+      {menu.openId && (() => {
+        const s = shown.find(x => x.id === menu.openId)
+        if (!s) return null
+        const actions: CtxMenuAction[] = [
+          ...(p.onRunOnHosts ? [{key: 'hosts', label: t('Run on hosts…'), onSelect: () => p.onRunOnHosts!(s)}] : []),
+          {key: 'paste', label: t('Type without pressing Enter'), onSelect: () => p.onRun(s, false)},
+          {key: 'edit', label: t('Edit'), onSelect: () => p.onEdit(s)},
+          {key: 'dup', label: t('Duplicate'), onSelect: () => p.onDuplicate(s)},
+          {key: 'del', label: t('Delete'), danger: true, onSelect: () => p.onDelete(s)},
+        ]
+        return <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions for {name}', {name: s.label})} actions={actions} onClose={menu.close} />
+      })()}
       {p.snippets.length > 0 && shown.length === 0 && <div className="empty-hint">{t('No snippet matches “{query}”.', {query: q.trim()})}</div>}
       {p.snippets.length === 0 && (
         <div className="empty-hint">{t('No snippets yet. Save commands you run often, then run them in any terminal with one click.')}</div>

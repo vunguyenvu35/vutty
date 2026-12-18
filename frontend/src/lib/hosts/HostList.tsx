@@ -7,7 +7,8 @@ import {getRecent} from './recent'
 import {DragEvent, ReactNode, useEffect, useMemo, useState} from 'react'
 import type {Env, Group, Host} from '../types'
 import {formatAddr} from '../util'
-import {IconChevron, IconDuplicate, IconEdit, IconFolder, IconForward, IconPlay, IconSearch, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
+import {IconChevron, IconEdit, IconFolder, IconMore, IconPlay, IconSearch, IconServer, IconTrash} from '../ui/Icons'
+import {CtxMenu, useCardMenu, type CtxMenuAction} from '../ui/CtxMenu'
 
 export interface QuickConnect {
   username: string
@@ -102,6 +103,7 @@ export function HostList(p: Props) {
   const changeView = (v: ViewMode) => { setView(v); saveView(v) }
   const [groupId, setGroupId] = useState('')
   const [sort, setSort] = usePref<Sort>('vutty.hosts.sort', SORT_IDS, 'name')
+  const menu = useCardMenu<string>()
   useEffect(() => { if (p.resetKey) setGroupId('') }, [p.resetKey])
   const [tagFilter, setTagFilter] = useState<string[]>([])
   const allTags = useMemo(() => Array.from(new Set(p.hosts.flatMap(h => h.tags ?? []))).sort((a, b) => a.localeCompare(b)), [p.hosts])
@@ -182,7 +184,7 @@ export function HostList(p: Props) {
   }
 
   const hostCard = (h: Host) => (
-    <div key={h.id} className="host card" role="listitem" draggable={!!p.onMoveHost} onDragStart={e => { e.dataTransfer.setData(HOST_DRAG, h.id); e.dataTransfer.effectAllowed = 'move' }} onDoubleClick={() => p.onConnect(h)} title={t('Double-click to connect to {name}', {name: h.label})}>
+    <div key={h.id} className="host card" role="listitem" draggable={!!p.onMoveHost} onDragStart={e => { e.dataTransfer.setData(HOST_DRAG, h.id); e.dataTransfer.effectAllowed = 'move' }} onDoubleClick={() => p.onConnect(h)} onContextMenu={menu.onContextMenu(h.id)} title={t('Double-click to connect to {name}', {name: h.label})}>
       {osName(h.os)
         ? (
           <span className="tile os-tile" style={{background: OS_INFO[h.os!].color}} title={`${osName(h.os)}${h.env ? ' · ' + h.env : ''}`} data-os={h.os}>
@@ -197,14 +199,18 @@ export function HostList(p: Props) {
       </div>
       <div className="actions">
         <button className="icon ghost" aria-label={t('Connect {name}', {name: h.label})} onClick={() => p.onConnect(h)}><IconPlay size={14} /></button>
-        {p.onTelnet && h.telnet_enabled && <button className="icon ghost" aria-label={t('Telnet {name}', {name: h.label})} title={t('Connect with Telnet on port {port} (unencrypted)', {port: h.telnet_port || 23})} onClick={() => p.onTelnet!(h)}><IconTerminal size={14} /></button>}
-        <button className="icon ghost" aria-label={t('Forwards {name}', {name: h.label})} onClick={() => p.onForwards(h)}><IconForward size={14} /></button>
-        <button className="icon ghost" aria-label={t('Edit {name}', {name: h.label})} onClick={() => p.onEdit(h)}><IconEdit size={14} /></button>
-        {p.onDuplicate && <button className="icon ghost" aria-label={t('Duplicate {name}', {name: h.label})} title={t('Make a copy of this host')} onClick={() => p.onDuplicate!(h)}><IconDuplicate size={14} /></button>}
-        <button className="icon ghost danger" aria-label={t('Delete {name}', {name: h.label})} onClick={() => p.onDelete(h)}><IconTrash size={14} /></button>
+        <button className="icon ghost" aria-label={t('More actions for {name}', {name: h.label})} title={t('More actions')} aria-haspopup="menu" onClick={menu.onMore(h.id)}><IconMore size={14} /></button>
       </div>
     </div>
   )
+
+  const hostMenuActions = (h: Host): CtxMenuAction[] => [
+    ...(p.onTelnet && h.telnet_enabled ? [{key: 'telnet', label: t('Connect with Telnet on port {port} (unencrypted)', {port: h.telnet_port || 23}), onSelect: () => p.onTelnet!(h)}] : []),
+    {key: 'forwards', label: t('Forwards'), onSelect: () => p.onForwards(h)},
+    {key: 'edit', label: t('Edit'), onSelect: () => p.onEdit(h)},
+    ...(p.onDuplicate ? [{key: 'dup', label: t('Duplicate'), onSelect: () => p.onDuplicate!(h)}] : []),
+    {key: 'del', label: t('Delete'), danger: true, onSelect: () => p.onDelete(h)},
+  ]
 
   return (
     <div className="hosts-page">
@@ -273,6 +279,11 @@ export function HostList(p: Props) {
         )}
         {visibleHosts.map(hostCard)}
       </div>
+      {menu.openId && (() => {
+        const h = visibleHosts.find(x => x.id === menu.openId)
+        if (!h) return null
+        return <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions for {name}', {name: h.label})} actions={hostMenuActions(h)} onClose={menu.close} />
+      })()}
       {visibleHosts.length === 0 && p.draft === undefined && (
         <div className="empty-hint">
           {filtering ? t('No hosts match.') : current ? t('This group has no hosts yet.') : t('No hosts yet. Add one to get started.')}

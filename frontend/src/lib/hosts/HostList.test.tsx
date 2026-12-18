@@ -1,4 +1,4 @@
-import {render, screen, within} from '@testing-library/react'
+import {fireEvent, render, screen, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {connectTarget, HostList, parseQuickConnect} from './HostList'
 import {host} from '../../test/fakeBackend'
@@ -78,20 +78,34 @@ describe('HostList', () => {
     expect(labels().sort()).toEqual(['box', 'cdn-1', 'db-1', 'web-1'])
   })
 
-  it('connects on double click and via the hover actions', async () => {
+  it('connects on double click and via the hover actions; the rest lives in the "more actions" menu', async () => {
     const cb = setup()
     await userEvent.dblClick(screen.getByText('db-1'))
     expect(cb.onConnect).toHaveBeenCalledWith(hosts[2])
-    await userEvent.click(screen.getByLabelText('Edit box'))
-    await userEvent.click(screen.getByLabelText('Forwards box'))
-    await userEvent.click(screen.getByLabelText('Duplicate box'))
-    await userEvent.click(screen.getByLabelText('Delete box'))
+    const open = () => userEvent.click(screen.getByLabelText('More actions for box'))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Forwards'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Duplicate'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
     await userEvent.click(screen.getByLabelText('Connect box'))
     expect(cb.onEdit).toHaveBeenCalledWith(hosts[3])
     expect(cb.onForwards).toHaveBeenCalledWith(hosts[3])
     expect(cb.onDuplicate).toHaveBeenCalledWith(hosts[3])
     expect(cb.onDelete).toHaveBeenCalledWith(hosts[3])
     expect(cb.onConnect).toHaveBeenLastCalledWith(hosts[3])
+  })
+
+  it('also opens the actions menu with a right-click anywhere on the card', async () => {
+    const cb = setup()
+    fireEvent.contextMenu(screen.getByText('box'), {clientX: 50, clientY: 60})
+    expect(screen.getByRole('menu', {name: 'More actions for box'})).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
+    expect(cb.onDelete).toHaveBeenCalledWith(hosts[3])
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('edits and deletes a group without opening it', async () => {
@@ -246,14 +260,17 @@ describe('HostList: server type icon', () => {
 })
 
 describe('HostList: Telnet action', () => {
-  it('is offered only for hosts that have Telnet on, and opens that host with Telnet', async () => {
+  it('is offered in the actions menu only for hosts that have Telnet on, and opens that host with Telnet', async () => {
     const onTelnet = vi.fn()
     setup({onTelnet, hosts: [host({id: 't', label: 'switch', telnet_enabled: true, telnet_port: 2323} as never), host({id: 'p', label: 'plain'})]})
-    expect(screen.queryByRole('button', {name: 'Telnet plain'})).toBeNull()
-    const btn = screen.getByRole('button', {name: 'Telnet switch'})
-    expect(btn).toHaveAttribute('title', expect.stringContaining('2323'))
-    expect(btn).toHaveAttribute('title', expect.stringContaining('unencrypted'))
-    await userEvent.click(btn)
+    await userEvent.click(screen.getByLabelText('More actions for plain'))
+    expect(screen.queryByRole('menuitem', {name: /Telnet/})).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByLabelText('More actions for switch'))
+    const item = screen.getByRole('menuitem', {name: /Telnet/})
+    expect(item).toHaveTextContent('2323')
+    expect(item).toHaveTextContent('unencrypted')
+    await userEvent.click(item)
     expect(onTelnet).toHaveBeenCalledWith(expect.objectContaining({id: 't'}))
   })
 

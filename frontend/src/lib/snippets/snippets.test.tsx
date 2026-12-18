@@ -1,4 +1,4 @@
-import {render, screen, waitFor, within} from '@testing-library/react'
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {SnippetsPage} from './SnippetsPage'
 import {SnippetForm} from './SnippetForm'
@@ -23,19 +23,33 @@ describe('SnippetsPage', () => {
     expect(screen.getByText('free space')).toBeInTheDocument()
   })
 
-  it('Run executes, Paste does not, and the other actions are wired', async () => {
+  it('Run executes at once; the rest lives in the "more actions" menu', async () => {
     const cb = setup()
     await userEvent.click(screen.getByLabelText('Run Disk'))
-    await userEvent.click(screen.getByLabelText('Paste Disk'))
-    await userEvent.click(screen.getByLabelText('Edit Disk'))
-    await userEvent.click(screen.getByLabelText('Duplicate Disk'))
-    await userEvent.click(screen.getByLabelText('Delete Disk'))
+    const open = () => userEvent.click(screen.getByLabelText('More actions for Disk'))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Type without pressing Enter'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Duplicate'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
     await userEvent.click(screen.getByRole('button', {name: 'New snippet'}))
     expect(cb.onRun.mock.calls).toEqual([[s2, true], [s2, false]])
     expect(cb.onEdit).toHaveBeenCalledWith(s2)
     expect(cb.onDuplicate).toHaveBeenCalledWith(s2)
     expect(cb.onDelete).toHaveBeenCalledWith(s2)
     expect(cb.onNew).toHaveBeenCalled()
+  })
+
+  it('also opens the actions menu with a right-click anywhere on the card', async () => {
+    const cb = setup()
+    fireEvent.contextMenu(screen.getByText('Disk'), {clientX: 50, clientY: 60})
+    expect(screen.getByRole('menu', {name: 'More actions for Disk'})).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
+    expect(cb.onDelete).toHaveBeenCalledWith(s2)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('explains that a terminal is needed, and shows an empty state', () => {
