@@ -7,7 +7,7 @@ import {getRecent} from './recent'
 import {DragEvent, ReactNode, useEffect, useMemo, useState} from 'react'
 import type {Env, Group, Host} from '../types'
 import {formatAddr} from '../util'
-import {IconChevron, IconEdit, IconFolder, IconForward, IconPlay, IconSearch, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
+import {IconChevron, IconDuplicate, IconEdit, IconFolder, IconForward, IconPlay, IconSearch, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
 
 export interface QuickConnect {
   username: string
@@ -25,6 +25,8 @@ interface Props {
   onConnect(h: Host): void
   onEdit(h: Host): void
   onDelete(h: Host): void
+  /** copies a host into a new entry with a unique name */
+  onDuplicate?(h: Host): void
   onForwards(h: Host): void
   /** open the host with Telnet (only offered for hosts that have it enabled) */
   onTelnet?(h: Host): void
@@ -198,6 +200,7 @@ export function HostList(p: Props) {
         {p.onTelnet && h.telnet_enabled && <button className="icon ghost" aria-label={t('Telnet {name}', {name: h.label})} title={t('Connect with Telnet on port {port} (unencrypted)', {port: h.telnet_port || 23})} onClick={() => p.onTelnet!(h)}><IconTerminal size={14} /></button>}
         <button className="icon ghost" aria-label={t('Forwards {name}', {name: h.label})} onClick={() => p.onForwards(h)}><IconForward size={14} /></button>
         <button className="icon ghost" aria-label={t('Edit {name}', {name: h.label})} onClick={() => p.onEdit(h)}><IconEdit size={14} /></button>
+        {p.onDuplicate && <button className="icon ghost" aria-label={t('Duplicate {name}', {name: h.label})} title={t('Make a copy of this host')} onClick={() => p.onDuplicate!(h)}><IconDuplicate size={14} /></button>}
         <button className="icon ghost danger" aria-label={t('Delete {name}', {name: h.label})} onClick={() => p.onDelete(h)}><IconTrash size={14} /></button>
       </div>
     </div>

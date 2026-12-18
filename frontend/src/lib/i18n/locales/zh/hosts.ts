@@ -8,6 +8,7 @@ export default {
   'Port must be between 1 and 65535': '端口必须在 1 到 65535 之间',
   'Telnet port must be between 1 and 65535': 'Telnet 端口必须在 1 到 65535 之间',
   'Edit {name}': '编辑 {name}',
+  'Make a copy of this host': '复制此主机',
   'New host': '新建主机',
   'Testing…': '测试中…',
   'Test connection': '测试连接',

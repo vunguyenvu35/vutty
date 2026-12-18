@@ -528,6 +528,12 @@ export default function App({initial}: {/** an app window opened for this place 
     if (!(await confirm(t('Delete host "{name}"?', {name: h.label}), {confirmLabel: t('Delete'), danger: true}))) return
     try { await be.hosts.deleteHost(h.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
   }
+  const dupHost = async (h: Host) => {
+    try {
+      await be.hosts.saveHost({...h, id: '', label: uniqueTitle(hosts.map(x => ({title: x.label})), h.label)})
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
   const delGroup = async (g: Group) => {
     const inside = groupContents(groups, hosts, g.id)
     const nh = inside.hosts.length
@@ -666,7 +672,7 @@ export default function App({initial}: {/** an app window opened for this place 
                   <button className="ghost-btn" aria-label={t('Terminal')} title={t('A terminal on this computer')} onClick={() => openDevice('local', 'Local')}><IconTerminal size={14} /> {t('Terminal')}</button>
                   <button className="ghost-btn" aria-label={t('Serial')} title={t('Connect to a serial port')} onClick={() => setDialog({k: 'serial'})}><IconSerial size={14} /> {t('Serial')}</button>
                 </>}
-                onConnect={connect} onEdit={h => setDialog({k: 'host', host: h})} onDelete={delHost}
+                onConnect={connect} onEdit={h => setDialog({k: 'host', host: h})} onDelete={delHost} onDuplicate={dupHost}
                 onForwards={h => { goHome('forwards'); setFwDraft({label: '', type: 'local'}); setDialog({k: 'forward', hostId: h.id}) }} onTelnet={h => openDevice(`telnet:${h.id}`, `${h.label} (Telnet)`)} onEditGroup={g => setDialog({k: 'group', group: g})}
                 onDeleteGroup={delGroup} onQuickConnect={q => setDialog({k: 'host', prefill: q})} />
             )}

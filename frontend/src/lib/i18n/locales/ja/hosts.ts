@@ -8,6 +8,7 @@ export default {
   'Port must be between 1 and 65535': 'ポートは 1 から 65535 の間で指定してください',
   'Telnet port must be between 1 and 65535': 'Telnet のポートは 1 から 65535 の間で指定してください',
   'Edit {name}': '{name} を編集',
+  'Make a copy of this host': 'このホストを複製する',
   'New host': '新しいホスト',
   'Testing…': 'テスト中…',
   'Test connection': '接続テスト',

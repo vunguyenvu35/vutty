@@ -16,7 +16,7 @@ const hosts = [
 ]
 
 function setup(over: Partial<React.ComponentProps<typeof HostList>> = {}) {
-  const cb = {onConnect: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onForwards: vi.fn(), onEditGroup: vi.fn(), onDeleteGroup: vi.fn(), onQuickConnect: vi.fn()}
+  const cb = {onConnect: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onDuplicate: vi.fn(), onForwards: vi.fn(), onEditGroup: vi.fn(), onDeleteGroup: vi.fn(), onQuickConnect: vi.fn()}
   render(<HostList groups={groups} hosts={hosts} {...cb} {...over} />)
   return cb
 }
@@ -84,10 +84,12 @@ describe('HostList', () => {
     expect(cb.onConnect).toHaveBeenCalledWith(hosts[2])
     await userEvent.click(screen.getByLabelText('Edit box'))
     await userEvent.click(screen.getByLabelText('Forwards box'))
+    await userEvent.click(screen.getByLabelText('Duplicate box'))
     await userEvent.click(screen.getByLabelText('Delete box'))
     await userEvent.click(screen.getByLabelText('Connect box'))
     expect(cb.onEdit).toHaveBeenCalledWith(hosts[3])
     expect(cb.onForwards).toHaveBeenCalledWith(hosts[3])
+    expect(cb.onDuplicate).toHaveBeenCalledWith(hosts[3])
     expect(cb.onDelete).toHaveBeenCalledWith(hosts[3])
     expect(cb.onConnect).toHaveBeenLastCalledWith(hosts[3])
   })

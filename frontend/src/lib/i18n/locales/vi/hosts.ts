@@ -8,6 +8,7 @@ export default {
   'Port must be between 1 and 65535': 'Cổng phải nằm trong khoảng 1 đến 65535',
   'Telnet port must be between 1 and 65535': 'Cổng Telnet phải nằm trong khoảng 1 đến 65535',
   'Edit {name}': 'Sửa {name}',
+  'Make a copy of this host': 'Tạo một bản sao của máy chủ này',
   'New host': 'Máy chủ mới',
   'Testing…': 'Đang kiểm tra…',
   'Test connection': 'Kiểm tra kết nối',
