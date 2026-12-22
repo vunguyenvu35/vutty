@@ -1,0 +1,157 @@
+package usecase
+
+import (
+	"testing"
+
+	"github.com/alicebob/miniredis/v2"
+)
+
+// newRedisTestSession starts a fresh miniredis server, connects a session to it (straight TCP, no SSH), and returns its sid.
+func newRedisTestSession(t *testing.T) (*ServerService, string) {
+	t.Helper()
+	return newRedisTestSessionFor(t, miniredis.RunT(t))
+}
+
+// newRedisTestSessionFor is newRedisTestSession, but against a miniredis the caller already seeded and controls.
+func newRedisTestSessionFor(t *testing.T, mr *miniredis.Miniredis) (*ServerService, string) {
+	t.Helper()
+	s := &ServerService{c: &Core{}, sessions: map[string]*serverSession{}}
+	sess := &serverSession{hostID: "x", label: "test", stop: make(chan struct{})}
+	if _, err := s.connectRedis(sess, nil, mr.Addr(), "", "", false, 0); err != nil {
+		t.Fatalf("connectRedis: %v", err)
+	}
+	sid := "sid1"
+	s.sessions[sid] = sess
+	return s, sid
+}
+
+func TestRedisConnectReportsStandaloneMode(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := &ServerService{sessions: map[string]*serverSession{}}
+	sess := &serverSession{hostID: "x", label: "test", stop: make(chan struct{})}
+	info, err := s.connectRedis(sess, nil, mr.Addr(), "", "", false, 0)
+	if err != nil {
+		t.Fatalf("connectRedis: %v", err)
+	}
+	if info.Mode != "standalone" {
+		t.Fatalf("mode = %q, want standalone", info.Mode)
+	}
+	if sess.redis == nil || sess.redis.client == nil {
+		t.Fatal("session has no open Redis client after connecting")
+	}
+}
+
+func TestRedisConnectRefusesBadAddress(t *testing.T) {
+	s := &ServerService{sessions: map[string]*serverSession{}}
+	sess := &serverSession{hostID: "x", label: "test", stop: make(chan struct{})}
+	for _, bad := range []string{"", "no-port", "host:", "host:999999", "host:-1"} {
+		if _, err := s.connectRedis(sess, nil, bad, "", "", false, 0); err == nil {
+			t.Fatalf("address %q: expected an error", bad)
+		}
+	}
+}
+
+func TestRedisOverviewReadsInfoAndDBSize(t *testing.T) {
+	mr := miniredis.RunT(t)
+	mr.Set("a", "1")
+	mr.Set("b", "2")
+	s, sid := newRedisTestSessionFor(t, mr)
+	ov, err := s.RedisOverview(sid)
+	if err != nil {
+		t.Fatalf("RedisOverview: %v", err)
+	}
+	if ov.DBSize != 2 {
+		t.Fatalf("DBSize = %d, want 2", ov.DBSize)
+	}
+	if ov.Mode != "standalone" {
+		t.Fatalf("Mode = %q, want standalone", ov.Mode)
+	}
+}
+
+func TestRedisKeysListsAndPages(t *testing.T) {
+	mr := miniredis.RunT(t)
+	for i := 0; i < 5; i++ {
+		mr.Set("k"+string(rune('a'+i)), "v")
+	}
+	s, sid := newRedisTestSessionFor(t, mr)
+	seen := map[string]bool{}
+	cursor := ""
+	for {
+		list, err := s.RedisKeys(sid, "", cursor, 2)
+		if err != nil {
+			t.Fatalf("RedisKeys: %v", err)
+		}
+		for _, r := range list.Rows {
+			seen[r.Key] = true
+			if r.Type != "string" {
+				t.Fatalf("key %q type = %q, want string", r.Key, r.Type)
+			}
+			if r.TTLSec != -1 {
+				t.Fatalf("key %q ttl = %d, want -1 (no expiry)", r.Key, r.TTLSec)
+			}
+		}
+		if list.Cursor == "" {
+			break
+		}
+		cursor = list.Cursor
+	}
+	if len(seen) != 5 {
+		t.Fatalf("saw %d distinct keys, want 5: %v", len(seen), seen)
+	}
+}
+
+func TestRedisKeysRefusesBadPattern(t *testing.T) {
+	s, sid := newRedisTestSession(t)
+	bad := string(make([]byte, 300))
+	if _, err := s.RedisKeys(sid, bad, "", 10); err == nil {
+		t.Fatal("expected a pattern-too-long error")
+	}
+}
+
+func TestRedisValueByType(t *testing.T) {
+	mr := miniredis.RunT(t)
+	mr.Set("str", "hello")
+	mr.HSet("h", "f1", "v1", "f2", "v2")
+	mr.Push("l", "x", "y")
+	mr.SetAdd("s", "m1", "m2")
+	mr.ZAdd("z", 1, "a")
+	mr.ZAdd("z", 2, "b")
+	s, sid := newRedisTestSessionFor(t, mr)
+
+	str, err := s.RedisValue(sid, "str")
+	if err != nil || str.Type != "string" || str.String != "hello" {
+		t.Fatalf("string value: %+v, err=%v", str, err)
+	}
+	h, err := s.RedisValue(sid, "h")
+	if err != nil || h.Type != "hash" || len(h.Hash) != 2 || h.Hash["f1"] != "v1" {
+		t.Fatalf("hash value: %+v, err=%v", h, err)
+	}
+	l, err := s.RedisValue(sid, "l")
+	if err != nil || l.Type != "list" || len(l.List) != 2 {
+		t.Fatalf("list value: %+v, err=%v", l, err)
+	}
+	set, err := s.RedisValue(sid, "s")
+	if err != nil || set.Type != "set" || len(set.Set) != 2 {
+		t.Fatalf("set value: %+v, err=%v", set, err)
+	}
+	z, err := s.RedisValue(sid, "z")
+	if err != nil || z.Type != "zset" || len(z.ZSet) != 2 {
+		t.Fatalf("zset value: %+v, err=%v", z, err)
+	}
+	if _, err := s.RedisValue(sid, "does-not-exist"); err == nil {
+		t.Fatal("expected an error for a missing key")
+	}
+}
+
+func TestRedisRefusesBeforeAnySession(t *testing.T) {
+	s := NewServerService(nil)
+	if _, err := s.RedisOverview("nope"); err == nil {
+		t.Fatal("expected a not-connected error")
+	}
+	if _, err := s.RedisKeys("nope", "", "", 10); err == nil {
+		t.Fatal("expected a not-connected error")
+	}
+	if _, err := s.RedisValue("nope", "k"); err == nil {
+		t.Fatal("expected a not-connected error")
+	}
+}

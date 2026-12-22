@@ -32,6 +32,7 @@ const SYNC_DATA: {id: string; label(t: TFn): string; what(t: TFn): string}[] = [
   {id: 'forwards', label: t => t('Port forwards'), what: t => t('they point at hosts, so they need Hosts and groups')},
   {id: 'snippets', label: t => t('Snippets'), what: t => t('your saved scripts')},
   {id: 'clusters', label: t => t('Kubernetes clusters'), what: t => t('the clusters you added from a kubeconfig, with the kubeconfig of each (encrypted)')},
+  {id: 'redis_conns', label: t => t('Redis connections'), what: t => t('the standalone Redis connections you added (their password, if any, goes with Keys and passwords)')},
 ]
 const SYNC_PREFS: {id: string; label(t: TFn): string; what(t: TFn): string}[] = [
   {id: 'appearance', label: t => t('Appearance'), what: t => t('theme and terminal theme')},

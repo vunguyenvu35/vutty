@@ -22,7 +22,7 @@ export interface Split {
 
 export type Node = Leaf | Split
 
-export type TabKind = 'terminal' | 'sftp' | 'new' | 'settings' | 'server' | 'cluster' | 'vnc'
+export type TabKind = 'terminal' | 'sftp' | 'new' | 'settings' | 'server' | 'cluster' | 'redisconn' | 'vnc'
 
 export interface Tab {
   id: string

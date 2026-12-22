@@ -801,7 +801,7 @@ describe('SettingsWindow: What to sync can be folded', () => {
     await userEvent.click(head)
     expect(screen.queryByRole('checkbox', {name: /Language/})).not.toBeInTheDocument()
     expect(screen.getByRole('button', {name: /What to sync/})).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('11 of 11 selected')).toBeInTheDocument()
+    expect(screen.getByText('12 of 12 selected')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', {name: /What to sync/}))
     expect(await screen.findByRole('checkbox', {name: /Language/})).toBeChecked()
   })
@@ -869,5 +869,20 @@ describe('SettingsWindow: What to sync, Kubernetes clusters', () => {
     expect(screen.getByRole('checkbox', {name: /^Keys and passwords/})).toBeChecked()
     await userEvent.click(screen.getByRole('checkbox', {name: /^Kubernetes clusters/}))
     await waitFor(() => expect(be.state.settings.sync_what).toContain('clusters'))
+  })
+})
+
+describe('SettingsWindow: What to sync, Redis connections', () => {
+  it('ticks and unticks the Redis connections on their own, apart from the keys', async () => {
+    const {be} = setup()
+    await tab('Sync')
+    const redis = await screen.findByRole('checkbox', {name: /^Redis connections/})
+    expect(redis).toBeChecked()
+    await userEvent.click(redis)
+    await waitFor(() => expect(be.state.settings.sync_what).not.toContain('redis_conns'))
+    expect(be.state.settings.sync_what).toContain('keys') // the keys are not taken off with them
+    expect(screen.getByRole('checkbox', {name: /^Keys and passwords/})).toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', {name: /^Redis connections/}))
+    await waitFor(() => expect(be.state.settings.sync_what).toContain('redis_conns'))
   })
 })

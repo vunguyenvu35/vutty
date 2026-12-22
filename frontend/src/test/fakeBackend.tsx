@@ -4,7 +4,8 @@ import {ToastProvider} from '../lib/ui/Toast'
 import {DEFAULT_SETTINGS} from '../lib/settings/defaults'
 import {k8sApi, makeK8s, type K8sFake} from './fakeK8s'
 import type {ServerUsers, UserKey, DockerObjects, ExecRun, ServerBackup, ServerClock, ServerIncident, ServerCerts, ServerCleanup, ServerContainers, ServerFleetHost, ServerFolder, ServerSchedule, ServerAudit, ServerFleetResult, ServerUpgrade, ServerLogin, ServerSecurity, ServerSystem, ServerUpdates, ServerWeb, ServerWebResult, WebSiteFile, ServerOverview, ServerPorts, ServerProcess, ServerUnit, SSHLink, VaultHealth, ActivityEntry, KnownHost, QueueJob, RemoteEntry, SyncDiff, TransferResult, ConnectionTest, ForwardStatus, Group, Host, Identity, PortForward, Settings, Snippet, VaultStatus,
-  OpenApp, CacheReport, AiCommandCheck, AiModelList, AiPreview, AiProvider, AiReply, AiSessionState, AiSettings, McpImportItem, McpServer, McpTool, Cluster, ClusterPreview} from '../lib/types'
+  OpenApp, CacheReport, AiCommandCheck, AiModelList, AiPreview, AiProvider, AiReply, AiSessionState, AiSettings, McpImportItem, McpServer, McpTool, Cluster, ClusterPreview,
+  RedisInfo, RedisOverview, RedisKeyRow, RedisValue, RedisNode, RedisConn} from '../lib/types'
 
 export interface Fake extends Backend {
   state: {
@@ -86,6 +87,8 @@ export interface Fake extends Backend {
       fleetErrors: Record<string, string>
       failAction: string
       openError: string
+      /** the Redis tab: a fake keyspace, paged by key index (cursor is the next index as a string) */
+      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]}
     }
     /** the Kubernetes tab: the cluster the fake answers for (see fakeK8s.ts) */
     k8s: K8sFake
@@ -93,6 +96,9 @@ export interface Fake extends Backend {
     clusters: Cluster[]
     preview: ClusterPreview
     previewError: string
+    /** standalone Redis connections, reached directly by address; `openInfo` is what opening one answers (see redisConns.open) */
+    redisConns: RedisConn[]
+    redisConnOpenInfo: RedisInfo
     /** the AI assistant */
     ai: {
       providers: AiProvider[]
@@ -228,6 +234,22 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       fleetErrors: {},
       failAction: '',
       openError: '',
+      redis: {
+        info: {mode: 'standalone', version: '7.2.4', role: 'master'},
+        overview: {mode: 'standalone', version: '7.2.4', role: 'master', uptime_sec: 86400, connected_clients: 3, used_memory: 2 * 1024 * 1024, used_memory_human: '2.00M', ops_per_sec: 12, keyspace_hits: 4000, keyspace_misses: 120, db_size: 3},
+        keys: [
+          {key: 'session:abc123', type: 'string', ttl_sec: 1800, size_bytes: 64},
+          {key: 'user:42', type: 'hash', ttl_sec: -1, size_bytes: 256},
+          {key: 'queue:jobs', type: 'list', ttl_sec: -1, size_bytes: 512},
+        ],
+        values: {
+          'session:abc123': {type: 'string', ttl_sec: 1800, string: 'token-value', truncated: false},
+          'user:42': {type: 'hash', ttl_sec: -1, hash: {name: 'Ada', email: 'ada@example.com'}, truncated: false},
+          'queue:jobs': {type: 'list', ttl_sec: -1, list: ['job-1', 'job-2'], truncated: false},
+        },
+        connectError: '',
+        nodes: [],
+      },
     },
     k8s: makeK8s(),
     clusters: [],
@@ -236,6 +258,8 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       {name: 'eks', cluster: 'eks-prod', server: 'https://ABC.gr7.eu-west-1.eks.amazonaws.com', user: 'eks-user', current: false, auth: 'exec', exec: 'aws eks get-token --cluster-name prod'},
     ], problems: {legacy: 'this kubeconfig reads a token from a file (tokenFile) of this computer and sends it to the server: ask for one with the token inside it'}},
     previewError: '',
+    redisConns: [],
+    redisConnOpenInfo: {mode: 'standalone', version: '7.2.0', role: 'master'},
     ai: {
       providers: [{id: 'claude', name: 'Claude Code', status: {state: 'ready', version: '2.1.0', detail: '', hint: ''}, enabled: true, default: true, model: '', supports_mcp: true, supports_images: true, custom: false}],
       models: {claude: {models: [{id: '', name: 'Default (CLI decides)'}, {id: 'opus', name: 'Opus 5.5'}, {id: 'sonnet', name: 'Sonnet 5.5'}], error: '', can_list: true}},
@@ -768,6 +792,117 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         return err ? {host_id: hostId, error: err, overview: {...state.server.overview}, failed_units: 0, latency_ms: 0} : {host_id: hostId, error: '', overview: {...state.server.overview}, failed_units: 1, latency_ms: 42}
       },
       ...k8sApi(() => state.k8s, rec),
+      redisConnect: async (sid, address, username, password, tls, db) => {
+        rec('server.redisConnect', address, username, tls, db)
+        if (state.server.redis.connectError) throw state.server.redis.connectError
+        return {...state.server.redis.info}
+      },
+      redisOverview: async () => ({...state.server.redis.overview}),
+      redisKeys: async (sid, pattern, cursor, count) => {
+        rec('server.redisKeys', pattern, cursor, count)
+        const all = state.server.redis.keys.filter(k => !pattern || k.key.includes(pattern.replace(/\*/g, '')))
+        const start = Number(cursor || 0)
+        const page = all.slice(start, start + count)
+        return {rows: page.map(k => ({...k})), cursor: start + count < all.length ? String(start + count) : ''}
+      },
+      redisValue: async (sid, key) => {
+        rec('server.redisValue', key)
+        const v = state.server.redis.values[key]
+        if (!v) throw 'that key does not exist'
+        return {...v}
+      },
+      redisSetString: async (sid, key, value) => {
+        rec('server.redisSetString', key, value)
+        if (state.server.failAction) throw state.server.failAction
+        const row = state.server.redis.keys.find(k => k.key === key)
+        if (row) row.size_bytes = value.length
+        else state.server.redis.keys.push({key, type: 'string', ttl_sec: -1, size_bytes: value.length})
+        state.server.redis.values[key] = {type: 'string', ttl_sec: row?.ttl_sec ?? -1, string: value, truncated: false}
+      },
+      redisHashSet: async (sid, key, field, value) => {
+        rec('server.redisHashSet', key, field, value)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key] ?? {type: 'hash', ttl_sec: -1, hash: {}, truncated: false}
+        v.hash = {...(v.hash ?? {}), [field]: value}
+        state.server.redis.values[key] = v
+        if (!state.server.redis.keys.find(k => k.key === key)) state.server.redis.keys.push({key, type: 'hash', ttl_sec: -1, size_bytes: 0})
+      },
+      redisHashDel: async (sid, key, field) => {
+        rec('server.redisHashDel', key, field)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key]
+        if (v?.hash) { const h = {...v.hash}; delete h[field]; v.hash = h }
+      },
+      redisSetAdd: async (sid, key, member) => {
+        rec('server.redisSetAdd', key, member)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key] ?? {type: 'set', ttl_sec: -1, set: [], truncated: false}
+        if (!(v.set ?? []).includes(member)) v.set = [...(v.set ?? []), member]
+        state.server.redis.values[key] = v
+        if (!state.server.redis.keys.find(k => k.key === key)) state.server.redis.keys.push({key, type: 'set', ttl_sec: -1, size_bytes: 0})
+      },
+      redisSetRem: async (sid, key, member) => {
+        rec('server.redisSetRem', key, member)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key]
+        if (v?.set) v.set = v.set.filter(m => m !== member)
+      },
+      redisZAdd: async (sid, key, member, score) => {
+        rec('server.redisZAdd', key, member, score)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key] ?? {type: 'zset', ttl_sec: -1, zset: [], truncated: false}
+        v.zset = [...(v.zset ?? []).filter(m => m.member !== member), {member, score}]
+        state.server.redis.values[key] = v
+        if (!state.server.redis.keys.find(k => k.key === key)) state.server.redis.keys.push({key, type: 'zset', ttl_sec: -1, size_bytes: 0})
+      },
+      redisZRem: async (sid, key, member) => {
+        rec('server.redisZRem', key, member)
+        if (state.server.failAction) throw state.server.failAction
+        const v = state.server.redis.values[key]
+        if (v?.zset) v.zset = v.zset.filter(m => m.member !== member)
+      },
+      redisDelete: async (sid, keys) => {
+        rec('server.redisDelete', keys)
+        if (state.server.failAction) throw state.server.failAction
+        const before = state.server.redis.keys.length
+        state.server.redis.keys = state.server.redis.keys.filter(k => !keys.includes(k.key))
+        for (const k of keys) delete state.server.redis.values[k]
+        return before - state.server.redis.keys.length
+      },
+      redisExpire: async (sid, key, ttlSec) => {
+        rec('server.redisExpire', key, ttlSec)
+        if (state.server.failAction) throw state.server.failAction
+        const row = state.server.redis.keys.find(k => k.key === key)
+        if (row) row.ttl_sec = ttlSec
+        const v = state.server.redis.values[key]
+        if (v) v.ttl_sec = ttlSec
+      },
+      redisPersist: async (sid, key) => {
+        rec('server.redisPersist', key)
+        if (state.server.failAction) throw state.server.failAction
+        const row = state.server.redis.keys.find(k => k.key === key)
+        if (row) row.ttl_sec = -1
+        const v = state.server.redis.values[key]
+        if (v) v.ttl_sec = -1
+      },
+      redisFlush: async () => {
+        rec('server.redisFlush')
+        if (state.server.failAction) throw state.server.failAction
+        state.server.redis.keys = []
+        state.server.redis.values = {}
+        state.server.redis.overview = {...state.server.redis.overview, db_size: 0}
+      },
+      redisNodes: async () => {
+        rec('server.redisNodes')
+        if (!state.server.redis.nodes.length) throw 'this Redis is not a cluster'
+        return state.server.redis.nodes.map(n => ({...n}))
+      },
+      redisOpenNode: async (sid, nodeId) => {
+        rec('server.redisOpenNode', nodeId)
+        const node = state.server.redis.nodes.find(n => n.id === nodeId)
+        if (!node) throw 'that node was not found'
+        return {sid: 'node-' + nodeId, info: {...state.server.redis.info}}
+      },
     },
     local: {
       home: async () => '/Users/me',
@@ -842,6 +977,22 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       approveExec: async (i, cmd) => { rec('clusters.approveExec', i, cmd); const c = state.clusters.find(y => y.id === i)!; c.approved_exec = [...(c.approved_exec ?? []), cmd]; return {...c} },
       remove: async i => { rec('clusters.remove', i); state.clusters = state.clusters.filter(c => c.id !== i) },
       open: async i => { rec('clusters.open', i); if (state.server.openError) throw state.server.openError; return {sid: 'kube1', host: state.clusters.find(c => c.id === i)?.label ?? i} },
+    },
+    redisConns: {
+      list: async () => [...state.redisConns].sort((a, b) => a.label.localeCompare(b.label)),
+      add: async c => {
+        rec('redisConns.add', c)
+        if (!c.label.trim()) throw 'a name is required'
+        if (!c.addresses.trim()) throw 'at least one address is required'
+        const now = '2026-11-04T10:00:00Z'
+        return upsert(state.redisConns, {label: c.label, group_id: c.group_id || undefined, env: c.env || undefined, addresses: c.addresses, username: c.username || undefined, tls: c.tls || undefined, db: c.db || undefined, created_at: now, updated_at: now}, 'rc')
+      },
+      update: async (i, c) => {
+        rec('redisConns.update', i, c)
+        return upsert(state.redisConns, {...state.redisConns.find(x => x.id === i), label: c.label, group_id: c.group_id || undefined, env: c.env || undefined, addresses: c.addresses, username: c.username || undefined, tls: c.tls || undefined, db: c.db || undefined}, 'rc')
+      },
+      remove: async i => { rec('redisConns.remove', i); state.redisConns = state.redisConns.filter(c => c.id !== i) },
+      open: async i => { rec('redisConns.open', i); if (state.server.openError) throw state.server.openError; return {sid: 'redisconn1', info: state.redisConnOpenInfo} },
     },
     system: {
       isFullscreen: async () => false,

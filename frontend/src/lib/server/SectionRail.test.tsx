@@ -20,7 +20,7 @@ describe('the section list', () => {
     setup()
     await screen.findByText(/up 41d 0h/)
     expect(names(within(rail()).getByRole('tablist', {name: 'Monitor'}))).toEqual(['Overview', 'Processes', 'Logs', 'Incident'])
-    expect(names(within(rail()).getByRole('tablist', {name: 'Run'}))).toEqual(['Services', 'Docker', 'Kubernetes', 'Web', 'Schedule'])
+    expect(names(within(rail()).getByRole('tablist', {name: 'Run'}))).toEqual(['Services', 'Docker', 'Kubernetes', 'Redis', 'Web', 'Schedule'])
     expect(names(within(rail()).getByRole('tablist', {name: 'Manage'}))).toEqual(['Ports & firewall', 'Security', 'Users', 'Maintenance'])
     expect(screen.getByRole('tab', {name: 'Overview'})).toHaveAttribute('aria-selected', 'true')
     await userEvent.click(screen.getByRole('tab', {name: 'Users'}))

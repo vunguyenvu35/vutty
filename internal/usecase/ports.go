@@ -45,6 +45,11 @@ type Repository interface {
 	SaveCluster(domain.Cluster) (domain.Cluster, error)
 	DeleteCluster(id string) error
 
+	ListRedisConns() []domain.RedisConn
+	GetRedisConn(id string) (domain.RedisConn, error)
+	SaveRedisConn(domain.RedisConn) (domain.RedisConn, error)
+	DeleteRedisConn(id string) error
+
 	ListForwards(hostID string) []domain.PortForward
 	GetForward(id string) (domain.PortForward, error)
 	SaveForward(domain.PortForward) (domain.PortForward, error)

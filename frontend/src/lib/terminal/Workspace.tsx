@@ -4,6 +4,7 @@ import {lazy, Suspense, useState} from 'react'
 import {SftpBrowser} from '../sftp/SftpBrowser'
 import {ServerPanel} from '../server/ServerPanel'
 import {ClusterPanel} from '../server/ClusterPanel'
+import {RedisConnPanel} from '../server/RedisConnPanel'
 import {writeToPane} from './panes'
 import {formatCombo} from '../shortcuts/shortcuts'
 import {OsIcon} from '../ui/OsIcon'
@@ -13,7 +14,7 @@ import {NewTabScreen} from '../shell/NewTabScreen'
 import {ProtocolScreen, type Protocol} from './ProtocolScreen'
 // the viewer (noVNC) is loaded when a VNC tab is first shown
 const VncViewer = lazy(() => import('../vnc/VncViewer').then(m => ({default: m.VncViewer})))
-import type {Cluster, Group, Host, Settings} from '../types'
+import type {Cluster, Group, Host, RedisConn, Settings} from '../types'
 import {resolveTerminalTheme} from './themes'
 import type {Appearance} from '../settings/appearance'
 import {useT} from '../i18n'
@@ -57,6 +58,8 @@ interface Props {
   groups?: Group[]
   /** the clusters reached with a kubeconfig: a cluster tab shows the one its leaf names */
   clusters?: Cluster[]
+  /** standalone Redis connections, reached directly by address: a redisconn tab shows the one its leaf names */
+  redisConns?: RedisConn[]
   /** close a whole tab (the Close button of the connecting / protocol screens) */
   onCloseTab?(tabId: string): void
   /** the Show logs button of the connecting screen */
@@ -201,6 +204,9 @@ export function Workspace(p: Props) {
     } else if (tb.kind === 'cluster') {
       const c = (p.clusters ?? []).find(x => 'kube:' + x.id === leaves(tb.root)[0].hostId)
       layer(c ? <ClusterPanel cluster={c} visible={active} onPodShell={p.onPodShell} /> : <div className="side-empty">{t('This cluster no longer exists.')}</div>)
+    } else if (tb.kind === 'redisconn') {
+      const c = (p.redisConns ?? []).find(x => 'redisconn:' + x.id === leaves(tb.root)[0].hostId)
+      layer(c ? <RedisConnPanel conn={c} visible={active} /> : <div className="side-empty">{t('This connection no longer exists.')}</div>)
     } else if (tb.kind === 'sftp') {
       layer(<SftpBrowser main={tb.id === SFTP_TAB_ID} hostId={leaves(tb.root)[0].hostId} hostLabel={tb.sftpLabel ?? ''} nonce={tb.sftpNonce ?? 0} hosts={p.hosts} visible={active} />)
     } else {

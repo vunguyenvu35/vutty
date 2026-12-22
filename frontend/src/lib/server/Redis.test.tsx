@@ -1,0 +1,68 @@
+import {render, screen} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {Redis} from './Redis'
+import {host, makeFake, Providers, type Fake} from '../../test/fakeBackend'
+
+const calls = (be: Fake, n: string) => be.state.calls.filter(c => c[0] === n)
+const web = host({id: 'h1', label: 'web-1', hostname: 'w1.example.com', username: 'ubuntu', port: 22})
+beforeEach(() => { localStorage.clear(); vi.spyOn(window, 'confirm').mockReturnValue(true) })
+
+function setup() {
+  const be = makeFake({hosts: [web]})
+  render(<Providers be={be}><Redis sid="srv1" host={web} visible /></Providers>)
+  return be
+}
+
+describe('the Redis tab', () => {
+  it('asks to connect, then shows the Overview and the Keys table, and a key opens its value', async () => {
+    const be = setup()
+    expect(screen.getByLabelText('Address (host:port)')).toHaveValue('127.0.0.1:6379')
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    expect(calls(be, 'server.redisConnect')[0].slice(1)).toEqual(['127.0.0.1:6379', '', false, 0])
+    await screen.findByText(/Standalone/)
+    expect(await screen.findByText('12')).toBeInTheDocument() // Overview card: ops per sec
+    await userEvent.click(screen.getByRole('button', {name: 'Keys'}))
+    await screen.findByRole('button', {name: 'session:abc123'})
+    expect(screen.getByRole('button', {name: 'user:42'})).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name: 'session:abc123'}))
+    await screen.findByText('token-value')
+  })
+
+  it('empties the database after a confirm', async () => {
+    const be = setup()
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    await screen.findByText(/Standalone/)
+    await userEvent.click(screen.getByRole('button', {name: 'Empty database'}))
+    expect(window.confirm).toHaveBeenCalledWith('Empty this database? Every key in it is deleted. This cannot be undone.')
+    expect(calls(be, 'server.redisFlush')).toHaveLength(1)
+  })
+
+  it('shows a Nodes tab for a cluster, and opening a node switches Keys and Overview to it', async () => {
+    const be = setup()
+    be.state.server.redis.info = {mode: 'cluster', version: '7.2.4', role: 'master'}
+    be.state.server.redis.nodes = [
+      {id: 'n1', address: '10.0.0.1:6379', role: 'master', master_id: '', slots: '0-8191', connected: true, self: true},
+      {id: 'n2', address: '10.0.0.2:6379', role: 'master', master_id: '', slots: '8192-16383', connected: true, self: false},
+    ]
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    await screen.findByText(/Cluster/)
+    await userEvent.click(screen.getByRole('button', {name: 'Nodes'}))
+    await screen.findByText('10.0.0.1:6379')
+    await userEvent.click(screen.getAllByRole('button', {name: 'Open'})[1])
+    expect(calls(be, 'server.redisOpenNode')[0].slice(1)).toEqual(['n2'])
+    await screen.findByText('Node: 10.0.0.2:6379')
+    expect(screen.getByRole('button', {name: 'Overview'})).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', {name: 'Back to nodes'}))
+    expect(calls(be, 'server.close')[0].slice(1)).toEqual(['node-n2'])
+    await screen.findByText('10.0.0.1:6379')
+  })
+
+  it('remembers the address typed, for next time', async () => {
+    setup()
+    await userEvent.clear(screen.getByLabelText('Address (host:port)'))
+    await userEvent.type(screen.getByLabelText('Address (host:port)'), '10.0.0.5:6380')
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    await screen.findByText(/Standalone/)
+    expect(localStorage.getItem('vutty.redis.address.h1')).toBe('10.0.0.5:6380')
+  })
+})

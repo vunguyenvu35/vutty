@@ -37,6 +37,8 @@ import {FleetPage} from './lib/server/FleetPage'
 import {FleetMonitor} from './lib/server/FleetMonitor'
 import {ClustersPage} from './lib/server/ClustersPage'
 import {ClusterAddForm, ClusterEditForm} from './lib/server/ClusterForm'
+import {RedisConnsPage} from './lib/server/RedisConnsPage'
+import {RedisConnAddForm, RedisConnEditForm} from './lib/server/RedisConnForm'
 import {TopBar} from './lib/shell/TopBar'
 import {IconPlus, IconSerial, IconTerminal} from './lib/ui/Icons'
 import {recordRecent} from './lib/hosts/recent'
@@ -50,7 +52,7 @@ import {useToast} from './lib/ui/Toast'
 import {useConfirm} from './lib/ui/Confirm'
 import {DragBar} from './lib/ui/DragBar'
 import type {DropSide, Leaf} from './lib/layout'
-import type {Cluster, ForwardType, Group, PortForward, Host, Identity, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
+import type {Cluster, ForwardType, Group, PortForward, Host, Identity, RedisConn, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
 
 type Dialog =
   | {k: 'host'; host?: Host; prefill?: QuickConnect}
@@ -58,6 +60,7 @@ type Dialog =
   | {k: 'forward'; forward?: PortForward; hostId?: string}
   | {k: 'snippet'; snippet?: Snippet}
   | {k: 'cluster'; cluster?: Cluster; replace?: boolean}
+  | {k: 'redisconn'; conn?: RedisConn}
   | {k: 'key'; mode: KeyMode; identity?: Identity}
   | {k: 'serial'}
   | {k: 'data'}
@@ -83,6 +86,7 @@ export default function App({initial}: {/** an app window opened for this place 
   const [identities, setIdentities] = useState<Identity[]>([])
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const [clusters, setClusters] = useState<Cluster[]>([])
+  const [redisConns, setRedisConns] = useState<RedisConn[]>([])
   const [lastTerm, setLastTerm] = useState('') // most recently focused terminal tab
   // the SFTP tab is always there, right after Vaults
   const [tabs, setTabs] = useState<Tab[]>(() => [pinnedSftpTab()])
@@ -112,8 +116,9 @@ export default function App({initial}: {/** an app window opened for this place 
 
   const refreshVault = useCallback(async () => setVault(await be.vault.status()), [be])
   const refreshData = useCallback(async () => {
-    const [g, h, i, sn, cl] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[])])
+    const [g, h, i, sn, cl, rc] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[]), be.redisConns.list().catch(() => [] as RedisConn[])])
     setClusters(cl ?? [])
+    setRedisConns(rc ?? [])
     setGroups(g ?? [])
     setHosts(h ?? [])
     setIdentities(i ?? [])
@@ -336,6 +341,23 @@ export default function App({initial}: {/** an app window opened for this place 
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
   }
+  // "Open" on a Redis connection: its tab, in a tab of its own (one tab for each connection: opening it again shows that tab)
+  const openRedisConn = (c: RedisConn) => {
+    const have = tabs.find(x => x.kind === 'redisconn' && leaves(x.root)[0]?.hostId === 'redisconn:' + c.id)
+    if (have) { setActive(have.id); return }
+    const t = newTab('redisconn:' + c.id, '')
+    setTabs(ts => [...ts, {...t, kind: 'redisconn' as const, title: uniqueTitle(ts, c.label)}])
+    setActive(t.id)
+  }
+  const delRedisConn = async (c: RedisConn) => {
+    if (!(await confirm(t('Delete the connection "{name}"? Its password, if any, is removed from the vault.', {name: c.label}), {confirmLabel: t('Delete'), danger: true}))) return
+    try {
+      await be.redisConns.remove(c.id)
+      const open = tabs.find(x => x.kind === 'redisconn' && leaves(x.root)[0]?.hostId === 'redisconn:' + c.id)
+      if (open) setTabs(ts => ts.filter(x => x.id !== open.id))
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
   // "Shell" on a pod of a cluster opened with a kubeconfig: a terminal tab of its own that talks to the cluster's API (no host, no kubectl)
   const openPodShell = (hostId: string, title: string, prod: boolean) => {
     const t = newPodShellTab(hostId, '', title, prod)
@@ -541,13 +563,20 @@ export default function App({initial}: {/** an app window opened for this place 
     const groupsText = inside.groups ? tn(inside.groups, '{n} group below it', '{n} groups below it') : ''
     const what = hostsText && groupsText ? t('{a} and {b}', {a: hostsText, b: groupsText}) : hostsText || groupsText
     const msg = what ? t('Delete group "{name}" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.', {name: g.name, what}) : t('Delete group "{name}"? It is empty.', {name: g.name})
-    // the clusters in it are not deleted: they are taken out of the group first
+    // the clusters and Redis connections in it are not deleted: they are taken out of the group first
     const ids = groupAndBelow(groups, g.id)
     const kept = clusters.filter(c => c.group_id && ids.has(c.group_id))
-    const full = kept.length ? msg + ' ' + tn(kept.length, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.') : msg
+    const keptRedis = redisConns.filter(c => c.group_id && ids.has(c.group_id))
+    const keptMsg = kept.length && keptRedis.length
+      ? t('The {clusters} and {conns} in it are kept, without a group.', {clusters: tn(kept.length, '{n} cluster', '{n} clusters'), conns: tn(keptRedis.length, '{n} Redis connection', '{n} Redis connections')})
+      : kept.length ? tn(kept.length, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.')
+      : keptRedis.length ? tn(keptRedis.length, 'The {n} Redis connection in it is kept, without a group.', 'The {n} Redis connections in it are kept, without a group.')
+      : ''
+    const full = keptMsg ? msg + ' ' + keptMsg : msg
     if (!(await confirm(full, {confirmLabel: t('Delete'), danger: true}))) return
     try {
       for (const c of kept) await be.clusters.update({...c, group_id: undefined})
+      for (const c of keptRedis) await be.redisConns.update(c.id, {label: c.label, group_id: '', env: c.env ?? '', addresses: c.addresses, username: c.username ?? '', password: '', tls: !!c.tls, db: c.db ?? 0})
       await be.hosts.deleteGroup(g.id)
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
@@ -690,6 +719,8 @@ export default function App({initial}: {/** an app window opened for this place 
             {page === 'clusters' && <ClustersPage clusters={clusters} groups={groups} onNew={() => setDialog({k: 'cluster'})} onOpen={openCluster}
               onEdit={c => setDialog({k: 'cluster', cluster: c})} onReplace={c => setDialog({k: 'cluster', cluster: c, replace: true})} onDelete={delCluster}
               onNewGroup={() => setDialog({k: 'group'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delGroup} onMoveCluster={moveCluster} />}
+            {page === 'redisconns' && <RedisConnsPage conns={redisConns} groups={groups} onNew={() => setDialog({k: 'redisconn'})} onOpen={openRedisConn}
+              onEdit={c => setDialog({k: 'redisconn', conn: c})} onDelete={delRedisConn} />}
 
             {page === 'forwards' && (
               <PortForwardsPage hosts={hosts} draft={dialog?.k === 'forward' && !dialog.forward ? fwDraft : undefined} reloadKey={fwTick}
@@ -714,9 +745,12 @@ export default function App({initial}: {/** an app window opened for this place 
           {dialog?.k === 'cluster' && (dialog.cluster && !dialog.replace
             ? <ClusterEditForm key={dialog.cluster.id} cluster={dialog.cluster} groups={groups} onGroupCreated={() => void refreshData()} onReplace={() => setDialog({k: 'cluster', cluster: dialog.cluster, replace: true})} onChanged={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
             : <ClusterAddForm key={dialog.cluster?.id ?? 'new'} groups={groups} onGroupCreated={() => void refreshData()} replace={dialog.cluster} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(dialog.replace ? t('Kubeconfig replaced') : t('Added {name}', {name: c.label})) }} />)}
+          {dialog?.k === 'redisconn' && (dialog.conn
+            ? <RedisConnEditForm key={dialog.conn.id} conn={dialog.conn} groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
+            : <RedisConnAddForm key="new" groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(t('Added {name}', {name: c.label})) }} />)}
           {dialog?.k === 'snippet' && <SnippetForm key={dialog.snippet?.id ?? 'new'} snippet={dialog.snippet} onClose={close} onSaved={() => { close(); void refreshData() }} />}
         </div>
-        <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
+        <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
           renderSettings={() => vault && (
             <SettingsWindow page settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
               onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => void closeTab(SETTINGS_TAB_ID)} />

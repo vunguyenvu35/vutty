@@ -604,3 +604,65 @@ func (s *Store) DeleteCluster(id string) error {
 	s.data.Clusters[i].UpdatedAt = now
 	return s.flush()
 }
+
+func (s *Store) redisConnIdx(id string) int {
+	for i, x := range s.data.RedisConns {
+		if x.ID == id && !x.Deleted() {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *Store) ListRedisConns() []domain.RedisConn {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []domain.RedisConn{}
+	for _, x := range s.data.RedisConns {
+		if !x.Deleted() {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Label) < strings.ToLower(out[j].Label) })
+	return out
+}
+
+func (s *Store) GetRedisConn(id string) (domain.RedisConn, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if i := s.redisConnIdx(id); i >= 0 {
+		return s.data.RedisConns[i], nil
+	}
+	return domain.RedisConn{}, ErrNotFound
+}
+
+func (s *Store) SaveRedisConn(x domain.RedisConn) (domain.RedisConn, error) {
+	if err := domain.NormalizeRedisConn(&x); err != nil {
+		return x, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if x.CreatedAt.IsZero() {
+		x.CreatedAt = s.now()
+	}
+	s.touch(&x.Meta)
+	if i := s.redisConnIdx(x.ID); i >= 0 {
+		s.data.RedisConns[i] = x
+	} else {
+		s.data.RedisConns = append(s.data.RedisConns, x)
+	}
+	return x, s.flush()
+}
+
+func (s *Store) DeleteRedisConn(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.redisConnIdx(id)
+	if i < 0 {
+		return ErrNotFound
+	}
+	now := s.now()
+	s.data.RedisConns[i].DeletedAt = &now
+	s.data.RedisConns[i].UpdatedAt = now
+	return s.flush()
+}

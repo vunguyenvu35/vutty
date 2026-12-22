@@ -20,6 +20,7 @@ import {Users} from './Users'
 import {Schedule} from './Schedule'
 import {Ports} from './Firewall'
 import {Kubernetes} from './Kubernetes'
+import {Redis} from './Redis'
 import {Incident} from './Incident'
 import {SECTION_GROUPS, SECTION_ICONS, type Section} from './sections'
 import {useAttention, type AttentionState} from './attention'
@@ -80,7 +81,7 @@ export function ServerPanel({host, visible, onAccess, onShell}: {host: Host; vis
   }
   const [section, setSection] = useState<Section>('overview')
   const [source, setSource] = useState<LogSource>({kind: '', name: ''})
-  const sections: [Section, string][] = [['overview', t('Overview')], ['processes', t('Processes')], ['services', t('Services')], ['docker', t('Docker')], ['kubernetes', t('Kubernetes')], ['web', t('Web')], ['logs', t('Logs')], ['incident', t('Incident')], ['ports', t('Ports & firewall')], ['maintenance', t('Maintenance')], ['security', t('Security')], ['users', t('Users')], ['schedule', t('Schedule')]]
+  const sections: [Section, string][] = [['overview', t('Overview')], ['processes', t('Processes')], ['services', t('Services')], ['docker', t('Docker')], ['kubernetes', t('Kubernetes')], ['redis', t('Redis')], ['web', t('Web')], ['logs', t('Logs')], ['incident', t('Incident')], ['ports', t('Ports & firewall')], ['maintenance', t('Maintenance')], ['security', t('Security')], ['users', t('Users')], ['schedule', t('Schedule')]]
   const showLogs = (s: LogSource) => { setSource(s); setSection('logs') }
   return (
     <div className="sp" role="region" aria-label={t('Server panel of {name}', {name: host.label})}>
@@ -116,6 +117,9 @@ function Ready({sid, host, visible, onAccess, onShell, section, setSection, sour
   // once opened, the Kubernetes tab stays (hidden) while another section is open: its connection steps, view and filters are not done again
   const [k8sOpened, setK8sOpened] = useState(false)
   if (section === 'kubernetes' && !k8sOpened) setK8sOpened(true)
+  // the Redis tab stays (hidden) once opened, the way Kubernetes does: its connection and loaded keys are not lost switching away
+  const [redisOpened, setRedisOpened] = useState(false)
+  if (section === 'redis' && !redisOpened) setRedisOpened(true)
   // Maintenance stays (hidden) once opened: a folder scan can take minutes and must not be lost by looking at another section
   const [maintOpened, setMaintOpened] = useState(false)
   if (section === 'maintenance' && !maintOpened) setMaintOpened(true)
@@ -150,6 +154,7 @@ function Ready({sid, host, visible, onAccess, onShell, section, setSection, sour
             {section === 'services' && <Services sid={sid} onLogs={name => showLogs({kind: 'service', name})} />}
             {section === 'docker' && <Docker sid={sid} host={host} onLogs={showLogs} onShell={onShell} />}
             {k8sOpened && <div className="sp-keep" hidden={section !== 'kubernetes'}><Kubernetes sid={sid} host={host} visible={visible && section === 'kubernetes'} onShell={onShell} onAccess={onAccess} onContext={setK8sCtx} onNamespace={setK8sNs} onLogs={p => showLogs(logSourceOf(p))} /></div>}
+            {redisOpened && <div className="sp-keep" hidden={section !== 'redis'}><Redis sid={sid} host={host} visible={visible && section === 'redis'} /></div>}
             {section === 'web' && <Web sid={sid} onLogs={(kind, name) => showLogs({kind, name})} />}
             {section === 'logs' && <Logs sid={sid} visible={visible} source={source} onSource={setSource} k8sCtx={k8sCtx} k8sNs={k8sNs} />}
             {section === 'incident' && <Incident sid={sid} onLogs={showLogs} />}

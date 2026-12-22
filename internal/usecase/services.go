@@ -27,6 +27,7 @@ type Services struct {
 	Exec      *ExecService
 	Server    *ServerService
 	Cluster   *ClusterService
+	RedisConn *RedisConnService
 	Vnc       *VncService
 }
 
@@ -58,6 +59,7 @@ func New(core *Core) *Services {
 		Exec:      NewExecService(core),
 		Server:    server,
 		Cluster:   NewClusterService(core, server),
+		RedisConn: NewRedisConnService(core, server),
 		Vnc:       NewVncService(core),
 	}
 }
