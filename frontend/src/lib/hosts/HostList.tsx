@@ -7,7 +7,7 @@ import {getRecent} from './recent'
 import {DragEvent, ReactNode, useEffect, useMemo, useState} from 'react'
 import type {Env, Group, Host} from '../types'
 import {formatAddr} from '../util'
-import {IconChevron, IconEdit, IconFolder, IconMore, IconPlay, IconSearch, IconServer, IconTrash} from '../ui/Icons'
+import {IconChevron, IconDuplicate, IconEdit, IconForward, IconFolder, IconMore, IconPlay, IconSearch, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
 import {CtxMenu, useCardMenu, type CtxMenuAction} from '../ui/CtxMenu'
 
 export interface QuickConnect {
@@ -205,11 +205,11 @@ export function HostList(p: Props) {
   )
 
   const hostMenuActions = (h: Host): CtxMenuAction[] => [
-    ...(p.onTelnet && h.telnet_enabled ? [{key: 'telnet', label: t('Connect with Telnet on port {port} (unencrypted)', {port: h.telnet_port || 23}), onSelect: () => p.onTelnet!(h)}] : []),
-    {key: 'forwards', label: t('Forwards'), onSelect: () => p.onForwards(h)},
-    {key: 'edit', label: t('Edit'), onSelect: () => p.onEdit(h)},
-    ...(p.onDuplicate ? [{key: 'dup', label: t('Duplicate'), onSelect: () => p.onDuplicate!(h)}] : []),
-    {key: 'del', label: t('Delete'), danger: true, onSelect: () => p.onDelete(h)},
+    ...(p.onTelnet && h.telnet_enabled ? [{key: 'telnet', label: t('Connect with Telnet on port {port} (unencrypted)', {port: h.telnet_port || 23}), icon: <IconTerminal size={15} />, onSelect: () => p.onTelnet!(h)}] : []),
+    {key: 'forwards', label: t('Forwards'), icon: <IconForward size={15} />, onSelect: () => p.onForwards(h)},
+    {key: 'edit', label: t('Edit'), icon: <IconEdit size={15} />, onSelect: () => p.onEdit(h)},
+    ...(p.onDuplicate ? [{key: 'dup', label: t('Duplicate'), icon: <IconDuplicate size={15} />, onSelect: () => p.onDuplicate!(h)}] : []),
+    {key: 'del', label: t('Delete'), icon: <IconTrash size={15} />, danger: true, separator: true, onSelect: () => p.onDelete(h)},
   ]
 
   return (

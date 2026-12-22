@@ -1,6 +1,6 @@
 import {useMemo, useState} from 'react'
 import {Snippet} from '../types'
-import {IconBraces, IconMore, IconPlay, IconPlus, IconServer} from '../ui/Icons'
+import {IconBraces, IconDuplicate, IconEdit, IconMore, IconPlay, IconPlus, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
 import {byName, ListToolbar, usePref, VIEWS, type SortOption} from '../ui/ListTools'
 import {CtxMenu, useCardMenu, type CtxMenuAction} from '../ui/CtxMenu'
 import {useT, type TFn} from '../i18n'
@@ -69,11 +69,11 @@ export function SnippetsPage(p: Props) {
         const s = shown.find(x => x.id === menu.openId)
         if (!s) return null
         const actions: CtxMenuAction[] = [
-          ...(p.onRunOnHosts ? [{key: 'hosts', label: t('Run on hosts…'), onSelect: () => p.onRunOnHosts!(s)}] : []),
-          {key: 'paste', label: t('Type without pressing Enter'), onSelect: () => p.onRun(s, false)},
-          {key: 'edit', label: t('Edit'), onSelect: () => p.onEdit(s)},
-          {key: 'dup', label: t('Duplicate'), onSelect: () => p.onDuplicate(s)},
-          {key: 'del', label: t('Delete'), danger: true, onSelect: () => p.onDelete(s)},
+          ...(p.onRunOnHosts ? [{key: 'hosts', label: t('Run on hosts…'), icon: <IconServer size={15} />, onSelect: () => p.onRunOnHosts!(s)}] : []),
+          {key: 'paste', label: t('Type without pressing Enter'), icon: <IconTerminal size={15} />, onSelect: () => p.onRun(s, false)},
+          {key: 'edit', label: t('Edit'), icon: <IconEdit size={15} />, onSelect: () => p.onEdit(s)},
+          {key: 'dup', label: t('Duplicate'), icon: <IconDuplicate size={15} />, onSelect: () => p.onDuplicate(s)},
+          {key: 'del', label: t('Delete'), icon: <IconTrash size={15} />, danger: true, separator: true, onSelect: () => p.onDelete(s)},
         ]
         return <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions for {name}', {name: s.label})} actions={actions} onClose={menu.close} />
       })()}
