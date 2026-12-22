@@ -142,6 +142,18 @@ func (s *ServerService) RedisConnect(sid, address, username, password string, us
 	return info, nil
 }
 
+// TestRedisConn dials address directly (never through a host's SSH connection, and never keeping anything open or
+// recorded) and confirms it speaks Redis: "Test connection" on the standalone Add/Edit form, before anything is saved.
+func (s *ServerService) TestRedisConn(address, username, password string, useTLS bool, db int) (RedisInfo, error) {
+	sess := &serverSession{}
+	info, err := s.connectRedis(sess, nil, address, username, password, useTLS, db)
+	sess.rmu.Lock()
+	rs := sess.redis
+	sess.rmu.Unlock()
+	rs.close()
+	return info, err
+}
+
 var (
 	errNotConnectedToRedis = errors.New("not connected to Redis: open the connection first")
 	errNotACluster         = errors.New("this Redis is not a cluster")

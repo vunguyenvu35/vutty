@@ -901,6 +901,8 @@ export interface RedisNode {
 }
 /** what opening one cluster node's own connection answers: a session id every other Redis call works with, like the top-level one */
 export interface RedisNodeSession {sid: string; info: RedisInfo}
+/** one CLI command's reply, formatted the way redis-cli would print it */
+export interface RedisCLIResult {output: string}
 
 /** A Kubernetes cluster reached with a kubeconfig that someone gave the user. The kubeconfig itself stays in the vault. */
 export interface Cluster {

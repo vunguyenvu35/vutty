@@ -79,4 +79,10 @@ export default {
   "No Redis connections yet. Add the address of a managed or cloud Redis to look at it without any server in between.": "まだ Redis 接続がありません。サーバーを介さずに見るには、マネージドやクラウドの Redis のアドレスを追加してください。",
   "the standalone Redis connections you added (their password, if any, goes with Keys and passwords)": "追加したスタンドアロンの Redis 接続(パスワードがあれば「キーとパスワード」と一緒に同期されます)",
   "This connection no longer exists.": "この接続はもう存在しません。",
+  "CLI": "CLI",
+  "Redis CLI": "Redis CLI",
+  "Redis command": "Redis コマンド",
+  "Running…": "実行中…",
+  "e.g. GET mykey": "例: GET mykey",
+  "Runs the command exactly as typed, destructive ones (FLUSHALL, DEL…) included: there is no confirmation here, the same as a terminal.": "入力したコマンドをそのまま実行します。破壊的なもの(FLUSHALL、DEL など)も含みます。ここには確認はなく、ターミナルと同じです。",
 }

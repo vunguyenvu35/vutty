@@ -79,4 +79,10 @@ export default {
   "No Redis connections yet. Add the address of a managed or cloud Redis to look at it without any server in between.": "Chưa có kết nối Redis nào. Thêm địa chỉ của một Redis managed hoặc cloud để xem nó mà không cần qua máy chủ nào.",
   "the standalone Redis connections you added (their password, if any, goes with Keys and passwords)": "các kết nối Redis độc lập bạn đã thêm (mật khẩu của chúng, nếu có, đi cùng với Khoá và mật khẩu)",
   "This connection no longer exists.": "Kết nối này không còn tồn tại.",
+  "CLI": "CLI",
+  "Redis CLI": "CLI Redis",
+  "Redis command": "Lệnh Redis",
+  "Running…": "Đang chạy…",
+  "e.g. GET mykey": "ví dụ: GET mykey",
+  "Runs the command exactly as typed, destructive ones (FLUSHALL, DEL…) included: there is no confirmation here, the same as a terminal.": "Chạy đúng lệnh bạn gõ, kể cả lệnh phá huỷ (FLUSHALL, DEL…): ở đây không có xác nhận, giống như một terminal.",
 }

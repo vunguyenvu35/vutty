@@ -5,7 +5,34 @@ import {Section, SidePanel} from '../ui/Modal'
 import {Select} from '../ui/Select'
 import {errMsg} from '../util'
 import {ENV_OPTIONS, GroupPicker} from './ClusterForm'
-import type {Env, Group, RedisConn, RedisConnInput} from '../types'
+import type {Env, Group, RedisConn, RedisConnInput, RedisInfo} from '../types'
+
+type TestState = {status: 'idle' | 'busy'} | {status: 'ok'; info: RedisInfo} | {status: 'error'; message: string}
+
+/** Dials the address(es) typed so far, with nothing saved: tries before committing to a connection that may be wrong. */
+function TestConnectionButton({addresses, username, password, tls, db}: {addresses: string; username: string; password: string; tls: boolean; db: number}) {
+  const be = useBackend()
+  const t = useT()
+  const [state, setState] = useState<TestState>({status: 'idle'})
+  const run = async () => {
+    setState({status: 'busy'})
+    try {
+      const info = await be.redisConns.test({label: '', group_id: '', env: '', addresses: addresses.trim(), username: username.trim(), password, tls, db})
+      setState({status: 'ok', info})
+    } catch (e) { setState({status: 'error', message: errMsg(e)}) }
+  }
+  return (
+    <div className="row">
+      <button type="button" onClick={() => void run()} disabled={state.status === 'busy' || !addresses.trim()}>{state.status === 'busy' ? t('Testing…') : t('Test connection')}</button>
+      {state.status === 'ok' && (
+        <span className="sp-note" role="status">
+          {t('Connected')} · {state.info.mode === 'cluster' ? t('Cluster · {version}', {version: state.info.version}) : t('Standalone · {version}', {version: state.info.version})}
+        </span>
+      )}
+      {state.status === 'error' && <div className="error" role="alert">{state.message}</div>}
+    </div>
+  )
+}
 
 /** Add a standalone Redis (or Redis Cluster) connection, reached directly by address with no SSH host in between. */
 export function RedisConnAddForm({groups, onClose, onSaved, onGroupCreated}: {groups: Group[]; onClose(): void; onSaved(c: RedisConn): void; onGroupCreated?(g: Group): void}) {
@@ -42,6 +69,7 @@ export function RedisConnAddForm({groups, onClose, onSaved, onGroupCreated}: {gr
         <label>{t('Password (optional)')}<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" /></label>
         <label>{t('Database index')}<input type="number" min={0} max={15} value={db} onChange={e => setDb(Number(e.target.value) || 0)} /></label>
         <label className="sp-check"><input type="checkbox" checked={tls} onChange={e => setTls(e.target.checked)} /> {t('Use TLS')}</label>
+        <TestConnectionButton addresses={addresses} username={username} password={password} tls={tls} db={db} />
       </Section>
       {err && <div className="error" role="alert">{err}</div>}
     </SidePanel>
@@ -83,6 +111,7 @@ export function RedisConnEditForm({conn, groups, onClose, onSaved, onGroupCreate
         <label>{t('Password')}<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" placeholder={t('Leave empty to keep the current password')} /></label>
         <label>{t('Database index')}<input type="number" min={0} max={15} value={db} onChange={e => setDb(Number(e.target.value) || 0)} /></label>
         <label className="sp-check"><input type="checkbox" checked={tls} onChange={e => setTls(e.target.checked)} /> {t('Use TLS')}</label>
+        <TestConnectionButton addresses={addresses} username={username} password={password} tls={tls} db={db} />
       </Section>
       {err && <div className="error" role="alert">{err}</div>}
     </SidePanel>

@@ -51,6 +51,35 @@ func TestRedisConnectRefusesBadAddress(t *testing.T) {
 	}
 }
 
+func TestTestRedisConnSucceedsAndClosesAfterward(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := &ServerService{sessions: map[string]*serverSession{}}
+	info, err := s.TestRedisConn(mr.Addr(), "", "", false, 0)
+	if err != nil {
+		t.Fatalf("TestRedisConn: %v", err)
+	}
+	if info.Mode != "standalone" {
+		t.Fatalf("mode = %q, want standalone", info.Mode)
+	}
+	if len(s.sessions) != 0 {
+		t.Fatalf("TestRedisConn must not create a session; got %d", len(s.sessions))
+	}
+}
+
+func TestTestRedisConnRefusesBadAddress(t *testing.T) {
+	s := &ServerService{sessions: map[string]*serverSession{}}
+	if _, err := s.TestRedisConn("not-an-address", "", "", false, 0); err == nil {
+		t.Fatal("expected an error for a bad address")
+	}
+}
+
+func TestTestRedisConnReportsAnUnreachableServer(t *testing.T) {
+	s := &ServerService{sessions: map[string]*serverSession{}}
+	if _, err := s.TestRedisConn("127.0.0.1:1", "", "", false, 0); err == nil {
+		t.Fatal("expected an error for a server that refuses the connection")
+	}
+}
+
 func TestRedisOverviewReadsInfoAndDBSize(t *testing.T) {
 	mr := miniredis.RunT(t)
 	mr.Set("a", "1")

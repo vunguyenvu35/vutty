@@ -79,4 +79,10 @@ export default {
   "No Redis connections yet. Add the address of a managed or cloud Redis to look at it without any server in between.": "还没有 Redis 连接。添加托管或云端 Redis 的地址,即可在不经过任何服务器的情况下查看它。",
   "the standalone Redis connections you added (their password, if any, goes with Keys and passwords)": "你添加的独立 Redis 连接(它们的密码,如果有,会随“密钥和密码”一起同步)",
   "This connection no longer exists.": "此连接已不存在。",
+  "CLI": "CLI",
+  "Redis CLI": "Redis CLI",
+  "Redis command": "Redis 命令",
+  "Running…": "正在运行…",
+  "e.g. GET mykey": "例如:GET mykey",
+  "Runs the command exactly as typed, destructive ones (FLUSHALL, DEL…) included: there is no confirmation here, the same as a terminal.": "按原样执行输入的命令,包括破坏性命令(FLUSHALL、DEL 等):这里没有确认提示,和终端一样。",
 }

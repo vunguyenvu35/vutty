@@ -106,6 +106,16 @@ func (s *RedisConnService) Delete(id string) error {
 // Open starts a Server session on the connection (see ServerService.OpenRedisConn).
 func (s *RedisConnService) Open(id string) (RedisConnSession, error) { return s.srv.OpenRedisConn(id) }
 
+// Test dials the first address of in directly, with whatever is typed in the form so far, and reports what it finds —
+// without saving anything or keeping the connection open. For "Test connection" on the Add/Edit form.
+func (s *RedisConnService) Test(in RedisConnInput) (RedisInfo, error) {
+	addr := firstAddress(in.Addresses)
+	if addr == "" {
+		return RedisInfo{}, errors.New("enter at least one address")
+	}
+	return s.srv.TestRedisConn(addr, in.Username, in.Password, in.TLS, in.DB)
+}
+
 // firstAddress returns the first non-empty host:port of a comma list (Open only ever dials the first; the others, for
 // a cluster, are reached once CLUSTER NODES is read).
 func firstAddress(addrs string) string {

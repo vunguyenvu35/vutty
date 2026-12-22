@@ -88,7 +88,7 @@ export interface Fake extends Backend {
       failAction: string
       openError: string
       /** the Redis tab: a fake keyspace, paged by key index (cursor is the next index as a string) */
-      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]}
+      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string}
     }
     /** the Kubernetes tab: the cluster the fake answers for (see fakeK8s.ts) */
     k8s: K8sFake
@@ -99,6 +99,9 @@ export interface Fake extends Backend {
     /** standalone Redis connections, reached directly by address; `openInfo` is what opening one answers (see redisConns.open) */
     redisConns: RedisConn[]
     redisConnOpenInfo: RedisInfo
+    /** what redisConns.test answers; a non-empty redisConnTestError makes it fail instead */
+    redisConnTestInfo: RedisInfo
+    redisConnTestError: string
     /** the AI assistant */
     ai: {
       providers: AiProvider[]
@@ -249,6 +252,8 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         },
         connectError: '',
         nodes: [],
+        cliOutput: 'OK',
+        cliError: '',
       },
     },
     k8s: makeK8s(),
@@ -260,6 +265,8 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
     previewError: '',
     redisConns: [],
     redisConnOpenInfo: {mode: 'standalone', version: '7.2.0', role: 'master'},
+    redisConnTestInfo: {mode: 'standalone', version: '7.2.0', role: 'master'},
+    redisConnTestError: '',
     ai: {
       providers: [{id: 'claude', name: 'Claude Code', status: {state: 'ready', version: '2.1.0', detail: '', hint: ''}, enabled: true, default: true, model: '', supports_mcp: true, supports_images: true, custom: false}],
       models: {claude: {models: [{id: '', name: 'Default (CLI decides)'}, {id: 'opus', name: 'Opus 5.5'}, {id: 'sonnet', name: 'Sonnet 5.5'}], error: '', can_list: true}},
@@ -903,6 +910,11 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         if (!node) throw 'that node was not found'
         return {sid: 'node-' + nodeId, info: {...state.server.redis.info}}
       },
+      redisCommand: async (sid, line) => {
+        rec('server.redisCommand', line)
+        if (state.server.redis.cliError) throw state.server.redis.cliError
+        return {output: state.server.redis.cliOutput}
+      },
     },
     local: {
       home: async () => '/Users/me',
@@ -993,6 +1005,7 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       },
       remove: async i => { rec('redisConns.remove', i); state.redisConns = state.redisConns.filter(c => c.id !== i) },
       open: async i => { rec('redisConns.open', i); if (state.server.openError) throw state.server.openError; return {sid: 'redisconn1', info: state.redisConnOpenInfo} },
+      test: async c => { rec('redisConns.test', c); if (state.redisConnTestError) throw state.redisConnTestError; return state.redisConnTestInfo },
     },
     system: {
       isFullscreen: async () => false,

@@ -5,6 +5,7 @@ import {useT} from '../i18n'
 import {errMsg} from '../util'
 import {useConfirm} from '../ui/Confirm'
 import {useToast} from '../ui/Toast'
+import {IconClose} from '../ui/Icons'
 import {Err, Loading, Toolbar, FilterInput} from './shared'
 import {age} from './KubernetesShared'
 import type {RedisKeyRow, RedisValue} from '../types'
@@ -129,15 +130,22 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
     } catch (e) { toast.error(errMsg(e)) }
   }
 
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onClose])
+
   return (
-    <div className="sp-drawer" role="dialog" aria-label={t('Value of {key}', {key: redisKey})}>
-      <div className="sp-drawer-head">
-        <h2>{redisKey}</h2>
-        <button className="sp-close" aria-label={t('Close')} onClick={onClose}>×</button>
-      </div>
-      <Err error={error} />
-      {!value && !error && <Loading kind="detail" what={t('Loading the value…')} />}
-      {value && (
+    <div className="sp-drawer-back" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className="sp-drawer" role="dialog" aria-modal="true" aria-label={t('Value of {key}', {key: redisKey})}>
+        <div className="sp-drawer-head">
+          <h2>{redisKey}</h2>
+          <button className="ghost icon" aria-label={t('Close')} onClick={onClose}><IconClose size={16} /></button>
+        </div>
+        <Err error={error} />
+        {!value && !error && <Loading kind="detail" what={t('Loading the value…')} />}
+        {value && (
         <div className="sp-drawer-body">
           <div className="sp-bar">
             <span className="sp-pill">{value.type}</span>
@@ -187,7 +195,8 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
               <tbody>{(value.stream ?? []).map(e => <tr key={e.id}><td>{e.id}</td><td><pre className="sp-pre-inline">{JSON.stringify(e.fields)}</pre></td></tr>)}</tbody></table>
           )}
         </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
@@ -238,7 +247,7 @@ export function RedisKeys({sid}: {sid: string}) {
     : rows
 
   return (
-    <div className="sp-view">
+    <div className="sp-view fill">
       <Toolbar busy={busy} onReload={() => load(pattern)}>
         <FilterInput label={t('Filter keys (pattern)')} placeholder={t('e.g. user:*')} value={pattern} onChange={setPattern} />
         <span className="sp-note">{t('{n} keys loaded', {n: rows.length})}</span>
@@ -246,12 +255,12 @@ export function RedisKeys({sid}: {sid: string}) {
       <Err error={error} />
       {!rows.length && !busy && !error && <div className="sp-empty">{t('No keys match this pattern.')}</div>}
       {rows.length > 0 && (
-        <div className="sp-table k8s-wrap"><table>
+        <div className="sp-table k8s-wrap sp-table-scroll"><table>
           <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
           <tbody>{sorted.map(r => (
             <tr key={r.key}>
-              <td className="k8s-name"><button className="sp-link" onClick={() => setOpenKey(r.key)}>{r.key}</button></td>
-              <td>{r.type}</td>
+              <td className="k8s-name"><button className="sp-link m" onClick={() => setOpenKey(r.key)}>{r.key}</button></td>
+              <td><span className="sp-pill">{r.type}</span></td>
               <td className="n">{ttlText(t, r.ttl_sec)}</td>
               <td className="n">{sizeText(r.size_bytes)}</td>
             </tr>))}</tbody>

@@ -7,6 +7,7 @@ import {useToast} from '../ui/Toast'
 import {RedisKeys} from './RedisKeys'
 import {RedisOverview} from './RedisOverview'
 import {RedisNodes} from './RedisNodes'
+import {RedisCli} from './RedisCli'
 import {Err} from './shared'
 import type {Host, RedisInfo, RedisNode} from '../types'
 
@@ -14,7 +15,7 @@ const addrKey = (hostId: string) => 'vutty.redis.address.' + hostId
 const rememberedAddr = (hostId: string): string => { try { return localStorage.getItem(addrKey(hostId)) || '127.0.0.1:6379' } catch { return '127.0.0.1:6379' } }
 const rememberAddr = (hostId: string, addr: string) => { try { localStorage.setItem(addrKey(hostId), addr) } catch { /* not remembered */ } }
 
-type View = 'overview' | 'keys' | 'nodes'
+type View = 'overview' | 'keys' | 'nodes' | 'cli'
 
 /** The first-connect form: asked once per host (the address is remembered; the password never is). */
 function Connect({hostId, onConnect}: {hostId: string; onConnect(address: string, username: string, password: string, tls: boolean, db: number): Promise<void>}) {
@@ -101,6 +102,7 @@ export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Ho
           <button aria-pressed={view === 'overview'} className={view === 'overview' ? 'on' : ''} onClick={() => setView('overview')}>{t('Overview')}</button>
           <button aria-pressed={view === 'keys'} className={view === 'keys' ? 'on' : ''} onClick={() => setView('keys')}>{t('Keys')}</button>
           {info.mode === 'cluster' && !node && <button aria-pressed={view === 'nodes'} className={view === 'nodes' ? 'on' : ''} onClick={() => setView('nodes')}>{t('Nodes')}</button>}
+          <button aria-pressed={view === 'cli'} className={view === 'cli' ? 'on' : ''} onClick={() => setView('cli')}>{t('CLI')}</button>
         </div>
         {node && <span className="sp-note">{t('Node: {address}', {address: node.address})}</span>}
         <span className="sp-note">{activeInfo.mode === 'cluster' ? t('Cluster · {version}', {version: activeInfo.version}) : t('Standalone · {version}', {version: activeInfo.version})}</span>
@@ -111,6 +113,7 @@ export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Ho
       <div className="sp-keep" hidden={view !== 'overview'}><RedisOverview key={activeSid} sid={activeSid} visible={visible && view === 'overview'} /></div>
       <div className="sp-keep" hidden={view !== 'keys'}><RedisKeys key={activeSid} sid={activeSid} /></div>
       {info.mode === 'cluster' && !node && <div className="sp-keep" hidden={view !== 'nodes'}><RedisNodes sid={sid} onOpen={openNode} /></div>}
+      <div className="sp-keep" hidden={view !== 'cli'}><RedisCli key={activeSid} sid={activeSid} /></div>
     </div>
   )
 }

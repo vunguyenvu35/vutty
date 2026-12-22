@@ -43,6 +43,11 @@
 .sp-sort:hover:not(:disabled) { background: none; color: var(--text, inherit); }
 .sp-table td { padding: 12px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .sp-table tr:last-child td { border-bottom: 0; }
+.sp-table tbody tr:hover { background: var(--bg-3); }
+/* a table that owns the view's whole remaining height (its .sp-view needs class "fill" too) scrolls on its own, with a
+   sticky header, so the toolbar above it and a "Load more" button below it never scroll out of view */
+.sp-table.sp-table-scroll { flex: 1; min-height: 160px; overflow: auto; }
+.sp-table.sp-table-scroll thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
 .sp-table .n { text-align: right; font-variant-numeric: tabular-nums; }
 .sp-table .m, .sp-note.m { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
 .sp-cmd { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
@@ -58,8 +63,19 @@
 .sp-log-line { white-space: pre-wrap; word-break: break-word; }
 .sp-log-line.err { color: var(--danger); }
 .sp-log-line.warn { color: var(--warn); }
+.sp-cli-prompt { color: var(--muted); }
+.sp-cli-cmd::before { content: "> "; color: var(--muted); }
+.sp-cli-input { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sp-track i { transition: none; } }
 .sp-view.fill { flex: 1; min-height: 0; }
+/* a record's value, right-docked over whatever view is open, closed by its × button, Escape or a click on the dimmed
+   backdrop — same visual language as the app's other side panels (hosts-terminal.css), kept separate from them since
+   this one overlays its own view instead of sitting beside it in a row */
+.sp-drawer-back { position: fixed; inset: 0; background: #0009; z-index: 40; display: flex; justify-content: flex-end; }
+.sp-drawer { position: relative; width: 420px; max-width: 90vw; height: 100%; background: var(--bg-2); border-left: 1px solid var(--line); box-shadow: -18px 0 40px #0006; display: flex; flex-direction: column; animation: slide-in .16s ease-out; }
+.sp-drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sp-drawer-head h2 { margin: 0; font: 13.5px ui-monospace, Menlo, monospace; font-weight: 600; overflow-wrap: anywhere; }
+.sp-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .sp-head .sp-reboot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--bad, #e5484d); }
 .sp-head .sp-access { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--text); }
 /* the buttons of the head sit together at the right: the first one pushes them there */

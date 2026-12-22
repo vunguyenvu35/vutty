@@ -76,6 +76,35 @@ describe('Add Redis connection', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Add'}))
     expect(await screen.findByText('At least one address is required')).toBeInTheDocument()
   })
+
+  it('tests the connection without saving anything', async () => {
+    const be = makeFake({redisConns: [], redisConnTestInfo: {mode: 'cluster', version: '7.4.1', role: 'master'}})
+    render(<Providers be={be}><App /></Providers>)
+    await userEvent.type(await screen.findByLabelText('Master password'), be.state.password)
+    await userEvent.click(screen.getByRole('button', {name: 'Unlock'}))
+    await screen.findByRole('list', {name: 'Hosts'})
+    await userEvent.click(within(screen.getByRole('navigation', {name: 'Main'})).getByText('Redis'))
+    await userEvent.click(screen.getByRole('button', {name: 'Add connection'}))
+    expect(screen.getByRole('button', {name: 'Test connection'})).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^Address\(es\)/), 'cache.example.com:6379')
+    await userEvent.click(screen.getByRole('button', {name: 'Test connection'}))
+    expect(await screen.findByText('Connected · Cluster · 7.4.1')).toBeInTheDocument()
+    expect(calls(be, 'redisConns.test')).toEqual([['redisConns.test', expect.objectContaining({addresses: 'cache.example.com:6379'})]])
+    expect(calls(be, 'redisConns.add')).toHaveLength(0)
+  })
+
+  it('shows the error when the test fails', async () => {
+    const be = makeFake({redisConns: [], redisConnTestError: 'could not connect to Redis at cache.example.com:6379: dial tcp: timeout'})
+    render(<Providers be={be}><App /></Providers>)
+    await userEvent.type(await screen.findByLabelText('Master password'), be.state.password)
+    await userEvent.click(screen.getByRole('button', {name: 'Unlock'}))
+    await screen.findByRole('list', {name: 'Hosts'})
+    await userEvent.click(within(screen.getByRole('navigation', {name: 'Main'})).getByText('Redis'))
+    await userEvent.click(screen.getByRole('button', {name: 'Add connection'}))
+    await userEvent.type(screen.getByLabelText(/^Address\(es\)/), 'cache.example.com:6379')
+    await userEvent.click(screen.getByRole('button', {name: 'Test connection'}))
+    expect(await screen.findByText(/dial tcp: timeout/)).toBeInTheDocument()
+  })
 })
 
 describe('Edit Redis connection', () => {

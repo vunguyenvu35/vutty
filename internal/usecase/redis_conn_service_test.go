@@ -92,3 +92,33 @@ func TestOpenRedisConnRefusesUnknownID(t *testing.T) {
 		t.Fatal("expected an error for an unknown connection")
 	}
 }
+
+func TestRedisConnTestDialsTheTypedAddressWithoutSaving(t *testing.T) {
+	mr := miniredis.RunT(t)
+	h := newHarness(t).unlocked(t)
+
+	info, err := h.app.RedisConn.Test(RedisConnInput{Addresses: mr.Addr()})
+	if err != nil {
+		t.Fatalf("Test: %v", err)
+	}
+	if info.Mode != "standalone" {
+		t.Fatalf("got mode %q, want standalone", info.Mode)
+	}
+	if got := h.app.RedisConn.List(); len(got) != 0 {
+		t.Fatalf("Test must not save anything; got %d connections", len(got))
+	}
+}
+
+func TestRedisConnTestRefusesAnEmptyAddress(t *testing.T) {
+	h := newHarness(t).unlocked(t)
+	if _, err := h.app.RedisConn.Test(RedisConnInput{Addresses: " , "}); err == nil {
+		t.Fatal("expected an error for an empty address list")
+	}
+}
+
+func TestRedisConnTestReportsAnUnreachableServer(t *testing.T) {
+	h := newHarness(t).unlocked(t)
+	if _, err := h.app.RedisConn.Test(RedisConnInput{Addresses: "127.0.0.1:1"}); err == nil {
+		t.Fatal("expected an error for a server that refuses the connection")
+	}
+}
