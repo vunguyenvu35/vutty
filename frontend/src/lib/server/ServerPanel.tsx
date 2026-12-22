@@ -154,7 +154,7 @@ function Ready({sid, host, visible, onAccess, onShell, section, setSection, sour
             {section === 'services' && <Services sid={sid} onLogs={name => showLogs({kind: 'service', name})} />}
             {section === 'docker' && <Docker sid={sid} host={host} onLogs={showLogs} onShell={onShell} />}
             {k8sOpened && <div className="sp-keep" hidden={section !== 'kubernetes'}><Kubernetes sid={sid} host={host} visible={visible && section === 'kubernetes'} onShell={onShell} onAccess={onAccess} onContext={setK8sCtx} onNamespace={setK8sNs} onLogs={p => showLogs(logSourceOf(p))} /></div>}
-            {redisOpened && <div className="sp-keep" hidden={section !== 'redis'}><Redis sid={sid} host={host} visible={visible && section === 'redis'} /></div>}
+            {redisOpened && <div className="sp-keep fill" hidden={section !== 'redis'}><Redis sid={sid} host={host} visible={visible && section === 'redis'} /></div>}
             {section === 'web' && <Web sid={sid} onLogs={(kind, name) => showLogs({kind, name})} />}
             {section === 'logs' && <Logs sid={sid} visible={visible} source={source} onSource={setSource} k8sCtx={k8sCtx} k8sNs={k8sNs} />}
             {section === 'incident' && <Incident sid={sid} onLogs={showLogs} />}

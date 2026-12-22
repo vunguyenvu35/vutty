@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react'
+import {act, render, screen} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {RedisKeys} from './RedisKeys'
 import {makeFake, Providers, type Fake} from '../../test/fakeBackend'
@@ -51,7 +51,7 @@ describe('the Redis Keys table write path', () => {
     const be = setup()
     await userEvent.click(await screen.findByRole('button', {name: 'user:42'}))
     await screen.findByText('TTL: no expiry')
-    await userEvent.type(screen.getByPlaceholderText('seconds'), '60')
+    await userEvent.type(screen.getByLabelText('New TTL, in seconds'), '60')
     await userEvent.click(screen.getByRole('button', {name: 'Set TTL'}))
     expect(calls(be, 'server.redisExpire')[0].slice(1)).toEqual(['user:42', 60])
     await screen.findByRole('button', {name: 'Remove expiry'})
@@ -93,5 +93,32 @@ describe('the Redis Keys table write path', () => {
     await userEvent.type(screen.getByLabelText('Score'), '2')
     await userEvent.click(screen.getByRole('button', {name: 'Add'}))
     expect(calls(be, 'server.redisZAdd')[0].slice(1)).toEqual(['myzset', 'b', 2])
+  })
+})
+
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = []
+  constructor(public cb: IntersectionObserverCallback) { FakeIntersectionObserver.instances.push(this) }
+  observe() {}
+  disconnect() {}
+  trigger(isIntersecting: boolean) { this.cb([{isIntersecting} as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+}
+
+describe('the Redis Keys table: loading more by scrolling', () => {
+  beforeEach(() => {
+    FakeIntersectionObserver.instances = []
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loads the next page on its own once the bottom sentinel is scrolled into view, with no button to click', async () => {
+    const be = makeFake({})
+    be.state.server.redis.keys = Array.from({length: 250}, (_, i) => ({key: `k:${i}`, type: 'string', ttl_sec: -1, size_bytes: 10}))
+    render(<Providers be={be}><RedisKeys sid="srv1" /></Providers>)
+    await screen.findByText('200 keys loaded')
+    expect(screen.queryByRole('button', {name: /load more/i})).not.toBeInTheDocument()
+    act(() => { FakeIntersectionObserver.instances.at(-1)?.trigger(true) })
+    await screen.findByText('250 keys loaded')
+    expect(screen.getByText('All 250 matching keys are loaded.')).toBeInTheDocument()
   })
 })

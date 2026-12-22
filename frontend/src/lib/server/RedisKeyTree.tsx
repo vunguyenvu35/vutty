@@ -1,0 +1,137 @@
+import {useMemo, useState} from 'react'
+import {useT} from '../i18n'
+import {FilterInput} from './shared'
+import {IconChevron, IconFolder, IconKey} from '../ui/Icons'
+import type {RedisKeyRow} from '../types'
+
+export type TreeNode = {
+  name: string
+  path: string
+  isKey: boolean
+  type?: string
+  count: number
+  children: Map<string, TreeNode>
+}
+
+/** Groups keys by ':' the way Redis Commander's sidebar does: each segment becomes a folder, a key that is itself a
+ * prefix of other keys (rare, but Redis allows it) is both a folder and an openable leaf. */
+export function buildKeyTree(rows: Pick<RedisKeyRow, 'key' | 'type'>[]): TreeNode {
+  const root: TreeNode = {name: '', path: '', isKey: false, count: 0, children: new Map()}
+  for (const r of rows) {
+    const segs = r.key.split(':').filter(s => s !== '')
+    let node = root
+    let path = ''
+    for (const seg of segs) {
+      path = path ? path + ':' + seg : seg
+      let child = node.children.get(seg)
+      if (!child) { child = {name: seg, path, isKey: false, count: 0, children: new Map()}; node.children.set(seg, child) }
+      node = child
+    }
+    node.isKey = true
+    node.type = r.type
+  }
+  const countOf = (n: TreeNode): number => {
+    n.count = (n.isKey ? 1 : 0) + [...n.children.values()].reduce((sum, c) => sum + countOf(c), 0)
+    return n.count
+  }
+  countOf(root)
+  return root
+}
+
+function sortedChildren(n: TreeNode): TreeNode[] {
+  return [...n.children.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Keeps only the branches that match q (by name or full path), plus every ancestor needed to reach them, so a
+ * search narrows the tree the way a file-explorer's filter does; counts stay the subtree's real, unfiltered count. */
+function pruneTree(node: TreeNode, q: string): TreeNode | null {
+  const selfMatch = node.path !== '' && node.name.toLowerCase().includes(q)
+  const kept: TreeNode[] = []
+  for (const c of node.children.values()) {
+    const p = pruneTree(c, q)
+    if (p) kept.push(p)
+  }
+  if (!selfMatch && kept.length === 0 && node.path !== '') return null
+  return {...node, children: new Map(kept.map(k => [k.name, k]))}
+}
+
+/** Every path with children in n, so a search result can be shown fully expanded regardless of what the user had
+ * manually opened or closed before searching. */
+function allBranchPaths(n: TreeNode, out: Set<string> = new Set()): Set<string> {
+  for (const c of n.children.values()) { if (c.children.size > 0) out.add(c.path); allBranchPaths(c, out) }
+  return out
+}
+
+function Row({node, depth, expanded, onToggle, selected, onSelectPrefix, onOpenKey}: {
+  node: TreeNode
+  depth: number
+  expanded: Set<string>
+  onToggle(path: string): void
+  selected: string
+  onSelectPrefix(prefix: string): void
+  onOpenKey(key: string): void
+}) {
+  const t = useT()
+  const hasChildren = node.children.size > 0
+  const isOpen = expanded.has(node.path)
+  const isSelected = node.path === selected
+  const primary = () => { if (node.isKey) onOpenKey(node.path); else { onSelectPrefix(node.path); onToggle(node.path) } }
+  return (
+    <div>
+      <div className={'sp-tree-row' + (isSelected ? ' on' : '')} style={{paddingLeft: 4 + depth * 14}}>
+        {hasChildren ? (
+          <button type="button" className={'sp-tree-twisty' + (isOpen ? ' open' : '')} aria-label={isOpen ? t('Collapse') : t('Expand')} aria-expanded={isOpen} onClick={() => onToggle(node.path)}>
+            <IconChevron size={11} />
+          </button>
+        ) : <span className="sp-tree-twisty" aria-hidden="true" />}
+        <button type="button" className={'sp-tree-name' + (node.isKey ? ' is-key' : ' is-folder')} onClick={primary} title={node.isKey ? t('Open the value of {key}', {key: node.path}) : node.path}>
+          {node.isKey ? <IconKey size={13} /> : <IconFolder size={13} />}
+          <span className="sp-tree-label">{node.name}</span>
+        </button>
+        {node.isKey && !hasChildren && node.type && <span className="sp-tree-type">{node.type}</span>}
+        {(hasChildren || !node.isKey) && <span className="sp-tree-count">{node.count}</span>}
+      </div>
+      {hasChildren && isOpen && sortedChildren(node).map(c => (
+        <Row key={c.path} node={c} depth={depth + 1} expanded={expanded} onToggle={onToggle} selected={selected} onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} />
+      ))}
+    </div>
+  )
+}
+
+/** The left-hand key-prefix tree of the Keys view: a navigation aid that narrows the flat table on the right to a
+ * prefix (reusing its own SCAN MATCH filter), the same role a folder tree plays beside a file list. Built from
+ * whatever of the keyspace has been scanned so far (loaded separately, in the background, from the table's own page). */
+export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix, onOpenKey}: {
+  rows: RedisKeyRow[]
+  loading: boolean
+  truncated: boolean
+  selected: string
+  onSelectPrefix(prefix: string): void
+  onOpenKey(key: string): void
+}) {
+  const t = useT()
+  const root = useMemo(() => buildKeyTree(rows), [rows])
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (path: string) => setExpanded(s => { const n = new Set(s); n.has(path) ? n.delete(path) : n.add(path); return n })
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(() => (q ? (pruneTree(root, q) ?? {...root, children: new Map()}) : root), [root, q])
+  // while searching, show every branch that survived pruning fully open, regardless of what was manually toggled
+  const effectiveExpanded = useMemo(() => (q ? allBranchPaths(shown) : expanded), [q, shown, expanded])
+
+  return (
+    <nav className="sp-tree" aria-label={t('Key prefixes')}>
+      <FilterInput className="sp-tree-search" label={t('Search the key tree')} placeholder={t('Search…')} value={query} onChange={setQuery} />
+      <div className={'sp-tree-row sp-tree-root' + (selected === '' ? ' on' : '')}>
+        <button type="button" className="sp-tree-name" onClick={() => onSelectPrefix('')}>{t('All keys')}</button>
+        <span className="sp-tree-count">{root.count}</span>
+      </div>
+      {rows.length === 0 && loading && <div className="sp-note sp-tree-note">{t('Loading…')}</div>}
+      {q && sortedChildren(shown).length === 0 && <div className="sp-note sp-tree-note">{t('No prefix matches.')}</div>}
+      {sortedChildren(shown).map(c => (
+        <Row key={c.path} node={c} depth={0} expanded={effectiveExpanded} onToggle={toggle} selected={selected} onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} />
+      ))}
+      {truncated && <div className="sp-note sp-tree-note">{t('Showing the first {n} keys in the tree.', {n: rows.length})}</div>}
+    </nav>
+  )
+}

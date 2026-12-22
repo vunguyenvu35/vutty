@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useBackend} from '../backend'
 import type {TFn} from '../i18n'
 import {useT} from '../i18n'
@@ -8,7 +8,12 @@ import {useToast} from '../ui/Toast'
 import {IconClose} from '../ui/Icons'
 import {Err, Loading, Toolbar, FilterInput} from './shared'
 import {age} from './KubernetesShared'
+import {RedisKeyTree} from './RedisKeyTree'
 import type {RedisKeyRow, RedisValue} from '../types'
+
+/** keys for the tree's own background scan: the whole keyspace, independent of the table's filter and page, capped
+ * so a pathologically large database cannot hang the tab. */
+const TREE_SCAN_CAP = 5000
 
 function ttlText(t: TFn, sec: number): string {
   return sec < 0 ? t('no expiry') : age(sec)
@@ -43,11 +48,17 @@ function TTLControls({sid, redisKey, ttlSec, onChanged}: {sid: string; redisKey:
     try { await be.server.redisPersist(sid, redisKey); onChanged() } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
   return (
-    <div className="sp-bar">
-      <span className="sp-note">{t('TTL: {ttl}', {ttl: ttlText(t, ttlSec)})}</span>
-      <input type="number" min={1} placeholder={t('seconds')} value={seconds} onChange={e => setSeconds(e.target.value)} />
-      <button onClick={setTTL} disabled={busy || !seconds}>{t('Set TTL')}</button>
-      {ttlSec >= 0 && <button onClick={removeTTL} disabled={busy}>{t('Remove expiry')}</button>}
+    <div className="sp-card sp-drawer-card">
+      <h3>{t('Expiration')}</h3>
+      <div className="sp-bar">
+        <span className="sp-note">{t('TTL: {ttl}', {ttl: ttlText(t, ttlSec)})}</span>
+        {ttlSec >= 0 && <button onClick={removeTTL} disabled={busy}>{t('Remove expiry')}</button>}
+      </div>
+      <div className="sp-bar">
+        <input className="sp-ttl-input" type="number" min={1} aria-label={t('New TTL, in seconds')} value={seconds} onChange={e => setSeconds(e.target.value)} />
+        <span className="sp-note">{t('seconds')}</span>
+        <button onClick={setTTL} disabled={busy || !seconds}>{t('Set TTL')}</button>
+      </div>
     </div>
   )
 }
@@ -67,21 +78,27 @@ function DeleteKeyButton({sid, redisKey, onDeleted}: {sid: string; redisKey: str
   return <button className="danger" onClick={run} disabled={busy}>{t('Delete key')}</button>
 }
 
+/** A value that parses as JSON is shown pretty-printed, for readability; anything else is shown exactly as stored. */
+function prettyIfJSON(v: string): string {
+  try { return JSON.stringify(JSON.parse(v), null, 2) } catch { return v }
+}
+
 function StringEditor({sid, redisKey, value, onChanged}: {sid: string; redisKey: string; value: string; onChanged(): void}) {
   const be = useBackend()
   const t = useT()
   const toast = useToast()
-  const [text, setText] = useState(value)
+  const display = useMemo(() => prettyIfJSON(value), [value])
+  const [text, setText] = useState(display)
   const [busy, setBusy] = useState(false)
-  useEffect(() => setText(value), [value])
+  useEffect(() => setText(display), [display])
   const save = async () => {
     setBusy(true)
     try { await be.server.redisSetString(sid, redisKey, text); onChanged() } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
   return (
     <div className="sp-form">
-      <textarea className="sp-pre" rows={6} value={text} onChange={e => setText(e.target.value)} />
-      <button onClick={save} disabled={busy || text === value}>{t('Save')}</button>
+      <textarea className="sp-pre sp-value-edit" rows={12} spellCheck={false} value={text} onChange={e => setText(e.target.value)} />
+      <button onClick={save} disabled={busy || text === display}>{t('Save')}</button>
     </div>
   )
 }
@@ -140,7 +157,8 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
     <div className="sp-drawer-back" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className="sp-drawer" role="dialog" aria-modal="true" aria-label={t('Value of {key}', {key: redisKey})}>
         <div className="sp-drawer-head">
-          <h2>{redisKey}</h2>
+          {value && <span className="sp-pill">{value.type}</span>}
+          <h2 title={redisKey}>{redisKey}</h2>
           <button className="ghost icon" aria-label={t('Close')} onClick={onClose}><IconClose size={16} /></button>
         </div>
         <Err error={error} />
@@ -148,52 +166,54 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
         {value && (
         <div className="sp-drawer-body">
           <div className="sp-bar">
-            <span className="sp-pill">{value.type}</span>
             <DeleteKeyButton sid={sid} redisKey={redisKey} onDeleted={() => { onChanged(); onClose() }} />
           </div>
           <TTLControls sid={sid} redisKey={redisKey} ttlSec={value.ttl_sec} onChanged={() => { reload(); onChanged() }} />
-          {value.truncated && <div className="sp-notice">{t('This value is larger than what is shown here.')}</div>}
-          {value.type === 'string' && <StringEditor sid={sid} redisKey={redisKey} value={value.string ?? ''} onChanged={() => { reload(); onChanged() }} />}
-          {value.type === 'hash' && (
-            <>
-              <table><tbody>{Object.entries(value.hash ?? {}).map(([k, v]) => (
-                <tr key={k}>
-                  <td className="k8s-name">{k}</td>
-                  <td><pre className="sp-pre-inline">{v}</pre></td>
-                  <td className="sp-acts"><button onClick={() => removeMember('hash', k)}>{t('Remove')}</button></td>
-                </tr>))}</tbody></table>
-              <AddRow fields={[{label: t('Field')}, {label: t('Value')}]} onAdd={async ([f, v]) => { try { await be.server.redisHashSet(sid, redisKey, f, v); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
-            </>
-          )}
-          {value.type === 'list' && (
-            <table><tbody>{(value.list ?? []).map((v, i) => <tr key={i}><td className="n">{i}</td><td><pre className="sp-pre-inline">{v}</pre></td></tr>)}</tbody></table>
-          )}
-          {value.type === 'set' && (
-            <>
-              <table><tbody>{(value.set ?? []).map((v, i) => (
-                <tr key={i}>
-                  <td><pre className="sp-pre-inline">{v}</pre></td>
-                  <td className="sp-acts"><button onClick={() => removeMember('set', v)}>{t('Remove')}</button></td>
-                </tr>))}</tbody></table>
-              <AddRow fields={[{label: t('Member')}]} onAdd={async ([m]) => { try { await be.server.redisSetAdd(sid, redisKey, m); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
-            </>
-          )}
-          {value.type === 'zset' && (
-            <>
-              <table><thead><tr><th>{t('Member')}</th><th className="n">{t('Score')}</th><th /></tr></thead>
-                <tbody>{(value.zset ?? []).map((m, i) => (
-                  <tr key={i}>
-                    <td><pre className="sp-pre-inline">{m.member}</pre></td>
-                    <td className="n">{m.score}</td>
-                    <td className="sp-acts"><button onClick={() => removeMember('zset', m.member)}>{t('Remove')}</button></td>
+          <div className="sp-card sp-drawer-card">
+            <h3>{t('Value')}</h3>
+            {value.truncated && <div className="sp-notice">{t('This value is larger than what is shown here.')}</div>}
+            {value.type === 'string' && <StringEditor sid={sid} redisKey={redisKey} value={value.string ?? ''} onChanged={() => { reload(); onChanged() }} />}
+            {value.type === 'hash' && (
+              <>
+                <table><tbody>{Object.entries(value.hash ?? {}).map(([k, v]) => (
+                  <tr key={k}>
+                    <td className="k8s-name">{k}</td>
+                    <td><pre className="sp-pre-inline">{v}</pre></td>
+                    <td className="sp-acts"><button onClick={() => removeMember('hash', k)}>{t('Remove')}</button></td>
                   </tr>))}</tbody></table>
-              <AddRow fields={[{label: t('Member')}, {label: t('Score'), type: 'number'}]} onAdd={async ([m, sc]) => { try { await be.server.redisZAdd(sid, redisKey, m, Number(sc)); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
-            </>
-          )}
-          {value.type === 'stream' && (
-            <table><thead><tr><th>{t('ID')}</th><th>{t('Fields')}</th></tr></thead>
-              <tbody>{(value.stream ?? []).map(e => <tr key={e.id}><td>{e.id}</td><td><pre className="sp-pre-inline">{JSON.stringify(e.fields)}</pre></td></tr>)}</tbody></table>
-          )}
+                <AddRow fields={[{label: t('Field')}, {label: t('Value')}]} onAdd={async ([f, v]) => { try { await be.server.redisHashSet(sid, redisKey, f, v); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
+              </>
+            )}
+            {value.type === 'list' && (
+              <table><tbody>{(value.list ?? []).map((v, i) => <tr key={i}><td className="n">{i}</td><td><pre className="sp-pre-inline">{v}</pre></td></tr>)}</tbody></table>
+            )}
+            {value.type === 'set' && (
+              <>
+                <table><tbody>{(value.set ?? []).map((v, i) => (
+                  <tr key={i}>
+                    <td><pre className="sp-pre-inline">{v}</pre></td>
+                    <td className="sp-acts"><button onClick={() => removeMember('set', v)}>{t('Remove')}</button></td>
+                  </tr>))}</tbody></table>
+                <AddRow fields={[{label: t('Member')}]} onAdd={async ([m]) => { try { await be.server.redisSetAdd(sid, redisKey, m); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
+              </>
+            )}
+            {value.type === 'zset' && (
+              <>
+                <table><thead><tr><th>{t('Member')}</th><th className="n">{t('Score')}</th><th /></tr></thead>
+                  <tbody>{(value.zset ?? []).map((m, i) => (
+                    <tr key={i}>
+                      <td><pre className="sp-pre-inline">{m.member}</pre></td>
+                      <td className="n">{m.score}</td>
+                      <td className="sp-acts"><button onClick={() => removeMember('zset', m.member)}>{t('Remove')}</button></td>
+                    </tr>))}</tbody></table>
+                <AddRow fields={[{label: t('Member')}, {label: t('Score'), type: 'number'}]} onAdd={async ([m, sc]) => { try { await be.server.redisZAdd(sid, redisKey, m, Number(sc)); reload(); onChanged() } catch (e) { toast.error(errMsg(e)) } }} />
+              </>
+            )}
+            {value.type === 'stream' && (
+              <table><thead><tr><th>{t('ID')}</th><th>{t('Fields')}</th></tr></thead>
+                <tbody>{(value.stream ?? []).map(e => <tr key={e.id}><td>{e.id}</td><td><pre className="sp-pre-inline">{JSON.stringify(e.fields)}</pre></td></tr>)}</tbody></table>
+            )}
+          </div>
         </div>
         )}
       </div>
@@ -213,6 +233,10 @@ export function RedisKeys({sid}: {sid: string}) {
   const [error, setError] = useState('')
   const [sort, setSort] = useState<{key: SortKey; dir: 1 | -1} | null>(null)
   const [openKey, setOpenKey] = useState('')
+  const [treePrefix, setTreePrefix] = useState('')
+  const [treeRows, setTreeRows] = useState<RedisKeyRow[]>([])
+  const [treeLoading, setTreeLoading] = useState(true)
+  const [treeTruncated, setTreeTruncated] = useState(false)
 
   const load = useCallback((p: string) => {
     setBusy(true)
@@ -227,11 +251,48 @@ export function RedisKeys({sid}: {sid: string}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pattern])
 
-  const loadMore = () => {
-    if (!cursor) return
+  // the tree scans the whole keyspace in the background, independently of the table's own filter and page, so it can
+  // show the full prefix structure; a keystroke in the filter box does not restart it
+  useEffect(() => {
+    let cancelled = false
+    setTreeRows([])
+    setTreeTruncated(false)
+    setTreeLoading(true)
+    ;(async () => {
+      let cursor = '', all: RedisKeyRow[] = []
+      for (;;) {
+        const page = await be.server.redisKeys(sid, '', cursor, 1000)
+        if (cancelled) return
+        all = all.concat(page.rows)
+        setTreeRows(all)
+        cursor = page.cursor
+        if (!cursor) break
+        if (all.length >= TREE_SCAN_CAP) { setTreeTruncated(true); break }
+      }
+    })().catch(() => {}).finally(() => { if (!cancelled) setTreeLoading(false) })
+    return () => { cancelled = true }
+  }, [be, sid])
+
+  const selectPrefix = (prefix: string) => { setTreePrefix(prefix); setPattern(prefix ? prefix + ':*' : '') }
+  const onFilterChange = (p: string) => { setTreePrefix(''); setPattern(p) }
+
+  const loadMore = useCallback(() => {
+    if (!cursor || loadingMore) return
     setLoadingMore(true)
     be.server.redisKeys(sid, pattern, cursor, 200).then(l => { setRows(r => [...r, ...l.rows]); setCursor(l.cursor) }, e => setError(errMsg(e))).finally(() => setLoadingMore(false))
-  }
+  }, [be, sid, pattern, cursor, loadingMore])
+
+  // infinite scroll: the next page loads itself once the sentinel below the last row enters the table's own
+  // scrolled viewport, so there is no "Load more" button to click
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || !cursor || typeof IntersectionObserver === 'undefined') return
+    const scroller = el.closest('.sp-table-scroll')
+    const obs = new IntersectionObserver(entries => { if (entries[0].isIntersecting) loadMore() }, {root: scroller, rootMargin: '200px'})
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [cursor, loadMore])
 
   const sortBy = (key: SortKey) => setSort(s => (s?.key === key ? {key, dir: s.dir === 1 ? -1 : 1} : {key, dir: 1}))
   const th = (key: SortKey, label: string, cls?: string) => (
@@ -247,26 +308,31 @@ export function RedisKeys({sid}: {sid: string}) {
     : rows
 
   return (
-    <div className="sp-view fill">
-      <Toolbar busy={busy} onReload={() => load(pattern)}>
-        <FilterInput label={t('Filter keys (pattern)')} placeholder={t('e.g. user:*')} value={pattern} onChange={setPattern} />
-        <span className="sp-note">{t('{n} keys loaded', {n: rows.length})}</span>
-      </Toolbar>
-      <Err error={error} />
-      {!rows.length && !busy && !error && <div className="sp-empty">{t('No keys match this pattern.')}</div>}
-      {rows.length > 0 && (
-        <div className="sp-table k8s-wrap sp-table-scroll"><table>
-          <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
-          <tbody>{sorted.map(r => (
-            <tr key={r.key}>
-              <td className="k8s-name"><button className="sp-link m" onClick={() => setOpenKey(r.key)}>{r.key}</button></td>
-              <td><span className="sp-pill">{r.type}</span></td>
-              <td className="n">{ttlText(t, r.ttl_sec)}</td>
-              <td className="n">{sizeText(r.size_bytes)}</td>
-            </tr>))}</tbody>
-        </table></div>
-      )}
-      {cursor && <button onClick={loadMore} disabled={loadingMore}>{loadingMore ? t('Loading…') : t('Load more')}</button>}
+    <div className="sp-keys-layout">
+      <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey} />
+      <div className="sp-view fill">
+        <Toolbar busy={busy} onReload={() => load(pattern)}>
+          <FilterInput label={t('Filter keys (pattern)')} placeholder={t('e.g. user:*')} value={pattern} onChange={onFilterChange} />
+          <span className="sp-note">{t('{n} keys loaded', {n: rows.length})}</span>
+        </Toolbar>
+        <Err error={error} />
+        {!rows.length && !busy && !error && <div className="sp-empty">{t('No keys match this pattern.')}</div>}
+        {rows.length > 0 && (
+          <div className="sp-table sp-table-scroll"><table>
+            <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
+            <tbody>{sorted.map(r => (
+              <tr key={r.key}>
+                <td className="k8s-name"><button className="sp-link m" onClick={() => setOpenKey(r.key)}>{r.key}</button></td>
+                <td><span className="sp-pill">{r.type}</span></td>
+                <td className="n">{ttlText(t, r.ttl_sec)}</td>
+                <td className="n">{sizeText(r.size_bytes)}</td>
+              </tr>))}</tbody>
+          </table>
+          {cursor && <div ref={sentinelRef} className="sp-note sp-tree-note" aria-hidden="true">{loadingMore ? t('Loading…') : ''}</div>}
+          </div>
+        )}
+        {!cursor && rows.length > 0 && !busy && <div className="sp-note">{t('All {n} matching keys are loaded.', {n: rows.length})}</div>}
+      </div>
       {openKey && <ValueDrawer sid={sid} redisKey={openKey} onClose={() => setOpenKey('')} onChanged={() => load(pattern)} />}
     </div>
   )

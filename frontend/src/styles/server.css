@@ -68,14 +68,51 @@
 .sp-cli-input { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sp-track i { transition: none; } }
 .sp-view.fill { flex: 1; min-height: 0; }
+/* .sp-keep (kubernetes.css) sizes to its content by default, which every other tab wants (the page itself scrolls); a
+   view with its own internal scroll region (Redis Keys, Redis CLI) needs its wrapper to actually fill the space instead,
+   the same opt-in "fill" as .sp-view, so the real height reaches that view's own flex:1 child. */
+.sp-keep.fill { flex: 1; min-height: 0; }
+/* the Keys view: a prefix tree on the left (its own scroll, fixed width) next to the filterable table (unchanged,
+   still growing to fill the rest), the same two-pane shape as a folder tree beside a file list. */
+.sp-keys-layout { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 14px; align-items: stretch; }
+.sp-tree { width: 240px; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--bg-2); border-radius: 8px; padding: 6px; }
+.sp-tree-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 0; border-radius: 6px; }
+.sp-tree-row.on { background: var(--bg-3); }
+.sp-tree-row.sp-tree-root { font-weight: 600; padding-left: 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); border-radius: 0; padding-bottom: 6px; }
+.sp-tree-twisty { width: 16px; height: 16px; flex: none; display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
+.sp-tree-twisty svg { transition: transform .1s; }
+.sp-tree-twisty.open svg { transform: rotate(90deg); }
+/* the icon tells key from folder at a glance, not just the twisty arrow (easy to miss at this size): a folder is
+   accent-colored like the tree's other navigation, a key is muted like a leaf, since opening it is the main action */
+.sp-tree-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; cursor: pointer; padding: 3px 0; }
+.sp-tree-name svg { flex: none; }
+.sp-tree-name.is-folder svg { color: var(--accent); }
+.sp-tree-name.is-key svg { color: var(--muted); }
+.sp-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-tree-count { color: var(--muted); font-size: 11.5px; flex: none; }
+.sp-tree-type { color: var(--muted); font-size: 11px; flex: none; }
+.sp-tree-note { padding: 6px 8px; }
+.sp-tree-search { display: flex; max-width: none; margin: 2px 2px 6px; }
+.sp-tree-search input { width: 100%; font-size: 12.5px; padding: 5px 28px 5px 8px; }
+
 /* a record's value, right-docked over whatever view is open, closed by its × button, Escape or a click on the dimmed
    backdrop — same visual language as the app's other side panels (hosts-terminal.css), kept separate from them since
    this one overlays its own view instead of sitting beside it in a row */
 .sp-drawer-back { position: fixed; inset: 0; background: #0009; z-index: 40; display: flex; justify-content: flex-end; }
-.sp-drawer { position: relative; width: 420px; max-width: 90vw; height: 100%; background: var(--bg-2); border-left: 1px solid var(--line); box-shadow: -18px 0 40px #0006; display: flex; flex-direction: column; animation: slide-in .16s ease-out; }
-.sp-drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-.sp-drawer-head h2 { margin: 0; font: 13.5px ui-monospace, Menlo, monospace; font-weight: 600; overflow-wrap: anywhere; }
+.sp-drawer { position: relative; width: 460px; max-width: 90vw; height: 100%; background: var(--bg-2); border-left: 1px solid var(--line); box-shadow: -18px 0 40px #0006; display: flex; flex-direction: column; animation: slide-in .16s ease-out; }
+.sp-drawer-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sp-drawer-head .sp-pill, .sp-drawer-head button.icon { flex: none; }
+/* a long key would otherwise wrap onto the close button; it truncates instead, with the full name on hover (title) */
+.sp-drawer-head h2 { flex: 1; min-width: 0; margin: 0; font: 13px ui-monospace, Menlo, monospace; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+/* a section of the drawer (TTL, the value itself): a shade lighter than the drawer's own background, so it reads as
+   its own panel rather than disappearing into it. */
+.sp-drawer-card { background: var(--bg-3); }
+.sp-drawer-card table { margin-top: 2px; }
+.sp-ttl-input { width: 100px; appearance: textfield; }
+.sp-ttl-input::-webkit-outer-spin-button, .sp-ttl-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sp-value-edit { max-height: 360px; resize: vertical; }
+.sp-pre-inline { margin: 0; font: 12.5px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .sp-head .sp-reboot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--bad, #e5484d); }
 .sp-head .sp-access { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--text); }
 /* the buttons of the head sit together at the right: the first one pushes them there */

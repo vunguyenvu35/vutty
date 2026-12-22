@@ -39,6 +39,8 @@ func sample() domain.Data {
 		Snippets:   []domain.Snippet{{Meta: domain.Meta{ID: "s1", UpdatedAt: now}, Label: "Docker clean", Description: "stop and prune", Script: "docker stop $(docker ps -aq)\ndocker system prune -af\n"}},
 		Clusters: []domain.Cluster{{Meta: domain.Meta{ID: "c1", UpdatedAt: now}, Label: "prod cluster", GroupID: "g1", Env: domain.EnvProd, SecretRef: "sec1",
 			Context: "prod", Server: "https://10.0.0.1:6443", ApprovedExec: []string{"aws eks get-token --cluster-name prod"}, CreatedAt: now}},
+		RedisConns: []domain.RedisConn{{Meta: domain.Meta{ID: "r1", UpdatedAt: now}, Label: "cache", GroupID: "g1", Env: domain.EnvProd,
+			Addresses: "cache.example:6379", Username: "default", SecretRef: "sec2", TLS: true, DB: 3, CreatedAt: now}},
 		Forwards: []domain.PortForward{{Meta: domain.Meta{ID: "f1", UpdatedAt: now}, HostID: "h1", Type: domain.ForwardLocal, BindAddr: "127.0.0.1",
 			BindPort: 3306, DestHost: "db", DestPort: 3306, AutoStart: true, AllowPublicBind: true}},
 	}
@@ -64,7 +66,7 @@ func TestStoreDataRoundTripPreservesEverything(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("found=%v err=%v", found, err)
 	}
-	if !reflect.DeepEqual(in.Groups, out.Groups) || !reflect.DeepEqual(in.Snippets, out.Snippets) || !reflect.DeepEqual(in.Identities, out.Identities) || !reflect.DeepEqual(in.Forwards, out.Forwards) || !reflect.DeepEqual(in.Clusters, out.Clusters) {
+	if !reflect.DeepEqual(in.Groups, out.Groups) || !reflect.DeepEqual(in.Snippets, out.Snippets) || !reflect.DeepEqual(in.Identities, out.Identities) || !reflect.DeepEqual(in.Forwards, out.Forwards) || !reflect.DeepEqual(in.Clusters, out.Clusters) || !reflect.DeepEqual(in.RedisConns, out.RedisConns) {
 		t.Fatalf("mismatch\n in=%+v\nout=%+v", in, out)
 	}
 	if len(out.Hosts) != 2 || out.Hosts[0].Tags[1] != "b" || out.Hosts[1].DeletedAt == nil || !out.Hosts[1].DeletedAt.Equal(*in.Hosts[1].DeletedAt) {
