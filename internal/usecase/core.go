@@ -76,12 +76,16 @@ type Settings struct {
 	// the UI cannot set it.
 	SyncWhat     []string             `json:"sync_what"`
 	PrefsUpdated map[string]time.Time `json:"prefs_updated"`
+	// SyncSeen is every id of What to sync this machine has offered so far, ticked or not. A kind a later version adds is
+	// not in it, so it is ticked once on the first start that knows it (see tickNewSyncKinds), while one the user unticked
+	// stays unticked. The UI cannot set it.
+	SyncSeen []string `json:"sync_seen"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Theme: "dark", TerminalTheme: "auto", FontSize: 13, FontFamily: "Menlo, Monaco, 'Courier New', monospace",
 		CursorStyle: "block", CursorBlink: true, CopyOnSelect: true, RightClick: "paste", Scrollback: 10000, AutoLockMinutes: 15,
-		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), Shortcuts: map[string]string{}}
+		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), SyncSeen: allSyncWhat(), Shortcuts: map[string]string{}}
 }
 
 // Core wires the packages together; the services below share one instance.
@@ -171,6 +175,17 @@ func NewCore(dir string, opt Options) (*Core, error) {
 	c.settings = defaultSettings()
 	if b, err := os.ReadFile(filepath.Join(c.DataDir, "settings.json")); err == nil {
 		_ = json.Unmarshal(b, &c.settings)
+		var probe struct {
+			Seen *[]string `json:"sync_seen"`
+		}
+		if _ = json.Unmarshal(b, &probe); probe.Seen == nil { // a file from before SyncSeen was kept: not the default "all seen"
+			c.settings.SyncSeen = nil
+		}
+		var changed bool
+		c.settings.SyncWhat, c.settings.SyncSeen, changed = tickNewSyncKinds(c.settings.SyncWhat, c.settings.SyncSeen)
+		if changed {
+			_ = c.saveSettings() // so the next start does not tick again what the user unticks after this one
+		}
 	}
 	c.Vault.SetAutoLock(time.Duration(c.settings.AutoLockMinutes) * time.Minute)
 	c.Vault.OnLock(func() { c.emit("vault:locked") })
