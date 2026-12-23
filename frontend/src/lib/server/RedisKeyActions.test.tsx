@@ -52,7 +52,7 @@ describe('the Redis Keys toolbar', () => {
   it('exports the keys matching the filter as an export file', async () => {
     const be = setup()
     await screen.findByText('3 keys loaded')
-    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'user:*')
+    await userEvent.type(screen.getByLabelText('Search keys'), 'user:*')
     await openMenuItem('Export keys…')
     const dialog = screen.getByRole('dialog', {name: 'Export keys'})
     expect(within(dialog).getByRole('radio', {name: /Keys matching the filter/})).toBeChecked()
@@ -167,7 +167,7 @@ describe('searching keys', () => {
   it('keeps scanning past pages with no match, and finds a key from part of its name', async () => {
     const be = big()
     await screen.findByText(/keys loaded/)
-    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    await userEvent.type(screen.getByLabelText('Search keys'), 'e7afc74c')
     expect(await screen.findByRole('button', {name: want}, {timeout: 3000})).toBeInTheDocument()
     expect(screen.getByText('The only key holding “e7afc74c” is loaded.')).toBeInTheDocument()
     expect(calls(be, 'server.redisKeys').filter(c => c[1] === 'e7afc74c').length).toBeGreaterThan(2)
@@ -177,7 +177,7 @@ describe('searching keys', () => {
   it('says there is no match only once the whole keyspace is scanned', async () => {
     big()
     await screen.findByText(/keys loaded/)
-    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'nothing-like-it')
+    await userEvent.type(screen.getByLabelText('Search keys'), 'nothing-like-it')
     expect(await screen.findByText('No key matches “nothing-like-it”.', {}, {timeout: 3000})).toBeInTheDocument()
   })
 
@@ -188,7 +188,7 @@ describe('searching keys', () => {
     const real = be.server.redisKeys
     be.server.redisKeys = async (...a) => { if (a[2]) await gate; return real(...a) }
     await screen.findByText(/keys loaded/)
-    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    await userEvent.type(screen.getByLabelText('Search keys'), 'e7afc74c')
     await userEvent.click(await screen.findByRole('button', {name: 'Stop'}))
     release()
     expect(await screen.findByText('Search stopped: there are keys it has not looked at yet.')).toBeInTheDocument()
@@ -200,9 +200,25 @@ describe('searching keys', () => {
   it('exports what the search shows: plain text becomes a contains-pattern', async () => {
     big()
     await screen.findByText(/keys loaded/)
-    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    await userEvent.type(screen.getByLabelText('Search keys'), 'e7afc74c')
     await screen.findByRole('button', {name: want}, {timeout: 3000})
     await openMenuItem('Export keys…')
     expect(within(screen.getByRole('dialog', {name: 'Export keys'})).getByText('*e7afc74c*')).toBeInTheDocument()
+  })
+})
+
+describe('one search box for the tree and the table', () => {
+  it('narrows the tree too, but a folder picked in the tree leaves the tree whole', async () => {
+    setup()
+    await screen.findByText('3 keys loaded')
+    const tree = screen.getByRole('navigation', {name: 'Key prefixes'})
+    expect(screen.queryByLabelText('Search the key tree')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Search keys'), 'session')
+    expect(within(tree).getByRole('button', {name: 'session'})).toBeInTheDocument()
+    expect(within(tree).queryByRole('button', {name: 'user'})).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Search keys'))
+    await userEvent.click(within(tree).getByRole('button', {name: 'user'}))
+    expect(screen.getByLabelText('Search keys')).toHaveValue('user:*')
+    expect(within(tree).getByRole('button', {name: 'session'})).toBeInTheDocument()
   })
 })

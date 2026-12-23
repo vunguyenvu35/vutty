@@ -879,7 +879,11 @@ export interface K8sContainerEdit {
 export interface K8sSidecar {name: string; image: string; command?: string[]; args?: string[]}
 
 /** The Redis tab of the Server panel: a *redis.Client dialed through the panel's SSH connection (see usecase.ServerService, Redis*). */
-export interface RedisInfo {mode: 'standalone' | 'cluster'; version: string; role: string}
+/** db: the database this session's connections use (absent from older answers: 0) */
+export interface RedisInfo {mode: 'standalone' | 'cluster'; version: string; role: string; db?: number}
+/** one database as INFO keyspace counts it; an empty one is not listed */
+export interface RedisDB {index: number; keys: number; expires: number}
+export interface RedisDBList {count: number; current: number; dbs: RedisDB[]}
 export interface RedisOverview {
   mode: 'standalone' | 'cluster'; version: string; role: string; uptime_sec: number; connected_clients: number
   used_memory: number; used_memory_human: string; ops_per_sec: number; keyspace_hits: number; keyspace_misses: number; db_size: number
@@ -909,7 +913,8 @@ export interface RedisNode {
 /** what opening one cluster node's own connection answers: a session id every other Redis call works with, like the top-level one */
 export interface RedisNodeSession {sid: string; info: RedisInfo}
 /** one CLI command's reply, formatted the way redis-cli would print it */
-export interface RedisCLIResult {output: string}
+/** switched_db: set when the command was SELECT, which moved the whole tab to that database */
+export interface RedisCLIResult {output: string; switched_db?: number}
 /** one whole key, as Add key writes it and as an export file holds it: only the field of its type is set; ttl_sec -1 is none */
 export interface RedisKeyData {
   key: string; type: string; ttl_sec: number

@@ -88,7 +88,9 @@ export interface Fake extends Backend {
       failAction: string
       openError: string
       /** the Redis tab: a fake keyspace, paged by key index (cursor is the next index as a string) */
-      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string; importFile: RedisKeyData[]; importFileError: string; scanPage?: number}
+      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string; importFile: RedisKeyData[]; importFileError: string; scanPage?: number
+        /** the database the tab uses, and the keys of the other databases (moved into `keys` when selected) */
+        db: number; otherDBs: Record<number, RedisKeyRow[]>}
     }
     /** the Kubernetes tab: the cluster the fake answers for (see fakeK8s.ts) */
     k8s: K8sFake
@@ -239,6 +241,7 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       openError: '',
       redis: {
         info: {mode: 'standalone', version: '7.2.4', role: 'master'},
+        db: 0, otherDBs: {},
         overview: {mode: 'standalone', version: '7.2.4', role: 'master', uptime_sec: 86400, connected_clients: 3, used_memory: 2 * 1024 * 1024, used_memory_human: '2.00M', ops_per_sec: 12, keyspace_hits: 4000, keyspace_misses: 120, db_size: 3,
           max_memory: 8 * 1024 * 1024, max_memory_human: '8.00M', server_name: '', server_version: '',
           sections: [
@@ -291,6 +294,19 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
     ...init,
   }
   const rec = (name: string, ...a: unknown[]) => { state.calls.push([name, ...a]) }
+
+  // the fake's SELECT: the keys of the database left are put aside, the ones of the database picked come back
+  const fakeSelectDB = async (db: number) => {
+    const r = state.server.redis
+    if (state.server.failAction) throw state.server.failAction
+    if (db < 0 || db > 15) throw `there is no database ${db} on this server`
+    if (db === r.db) return
+    r.otherDBs[r.db] = r.keys
+    r.keys = r.otherDBs[db] ?? []
+    delete r.otherDBs[db]
+    r.db = db
+    r.overview = {...r.overview, db_size: r.keys.length}
+  }
   const emit = (e: string, d?: unknown) => listeners.get(e)?.forEach(cb => cb(d))
   // the transfer queue: one list per SFTP session; every change sends the whole list, like the Go side
   const queues: Record<string, QueueJob[]> = {}
@@ -929,7 +945,20 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       redisCommand: async (sid, line) => {
         rec('server.redisCommand', line)
         if (state.server.redis.cliError) throw state.server.redis.cliError
+        const m = /^select\s+(\d+)$/i.exec(line.trim())
+        if (m) { await fakeSelectDB(Number(m[1])); return {output: `OK (this tab now uses database ${m[1]})`, switched_db: Number(m[1])} }
         return {output: state.server.redis.cliOutput}
+      },
+      redisDatabases: async () => {
+        rec('server.redisDatabases')
+        const r = state.server.redis
+        const counts: Record<number, number> = {...Object.fromEntries(Object.entries(r.otherDBs).map(([i, k]) => [Number(i), k.length])), [r.db]: r.keys.length}
+        return {count: 16, current: r.db, dbs: Object.entries(counts).filter(([, n]) => n > 0).map(([i, n]) => ({index: Number(i), keys: n, expires: 0})).sort((a, b) => a.index - b.index)}
+      },
+      redisSelectDB: async (sid, db) => {
+        rec('server.redisSelectDB', db)
+        await fakeSelectDB(db)
+        return {...state.server.redis.info, db}
       },
       redisAddKey: async (sid, d) => {
         rec('server.redisAddKey', d)

@@ -151,6 +151,48 @@ function AddRow({onAdd, fields}: {onAdd(values: string[]): Promise<void>; fields
 }
 
 /** One key's value: read, edited (string, hash, set, sorted set), deleted, and its TTL changed. A list or a stream is read only. */
+export const DRAWER_DEFAULT = 460
+const DRAWER_MIN = 360
+const DRAWER_KEY = 'vutty.redis.drawerWidth'
+const drawerMax = () => Math.max(DRAWER_MIN, Math.round(window.innerWidth * 0.92))
+const clampDrawer = (v: number) => Math.round(Math.max(DRAWER_MIN, Math.min(drawerMax(), v)))
+
+/** The value panel's width: dragged from its left edge (wider to the left), remembered, reset by a double-click, and
+ * moved with ←/→ (Shift for bigger steps) when the handle has focus. */
+function useDrawerWidth() {
+  const [width, setWidth] = useState(() => {
+    try { const n = Number(localStorage.getItem(DRAWER_KEY)); return n > 0 ? clampDrawer(n) : DRAWER_DEFAULT } catch { return DRAWER_DEFAULT }
+  })
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{x: number; w: number} | null>(null)
+  const commit = (w: number) => {
+    const c = clampDrawer(w)
+    setWidth(c)
+    try { localStorage.setItem(DRAWER_KEY, String(c)) } catch { /* not remembered */ }
+  }
+  const at = (e: React.PointerEvent) => clampDrawer(drag.current!.w + (drag.current!.x - e.clientX))
+  const end = (e: React.PointerEvent) => {
+    if (!drag.current) return
+    const w = at(e)
+    drag.current = null
+    commit(w)
+    setTimeout(() => setDragging(false)) // after the click that ends a drag, so it does not close the panel
+  }
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = {x: e.clientX, w: width}; setDragging(true) },
+    onPointerMove: (e: React.PointerEvent) => { if (drag.current) setWidth(at(e)) },
+    onPointerUp: end, onPointerCancel: end,
+    onDoubleClick: () => commit(DRAWER_DEFAULT),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      const step = e.shiftKey ? 80 : 20
+      if (e.key === 'ArrowLeft') { e.preventDefault(); commit(width + step) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); commit(width - step) }
+      else if (e.key === 'Home') { e.preventDefault(); commit(DRAWER_DEFAULT) }
+    },
+  }
+  return {width, dragging, handlers}
+}
+
 function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey: string; onClose(): void; onChanged(): void}) {
   const be = useBackend()
   const t = useT()
@@ -180,9 +222,14 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
 
+  const size = useDrawerWidth()
+
   return (
-    <div className="sp-drawer-back" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className="sp-drawer" role="dialog" aria-modal="true" aria-label={t('Value of {key}', {key: redisKey})}>
+    <div className={'sp-drawer-back' + (size.dragging ? ' resizing' : '')} role="presentation" onMouseDown={e => e.target === e.currentTarget && !size.dragging && onClose()}>
+      <div className="sp-drawer" role="dialog" aria-modal="true" aria-label={t('Value of {key}', {key: redisKey})} style={{width: size.width}}>
+        <div role="separator" aria-orientation="vertical" aria-label={t('Resize the value panel')} tabIndex={0}
+          aria-valuemin={DRAWER_MIN} aria-valuenow={size.width} className="sp-drawer-resizer" title={t('Drag to resize; double-click to reset')}
+          {...size.handlers} />
         <div className="sp-drawer-head">
           {value && <span className="sp-pill">{value.type}</span>}
           <h2 title={redisKey}>{redisKey}</h2>
@@ -420,58 +467,64 @@ export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): vo
     })
     : rows
 
+  // one search box drives both: the table searches the server, the tree narrows to the same text; a folder picked in
+  // the tree filters the table only, so the tree stays whole for browsing
+  const treeQuery = treePrefix ? '' : pattern.replace(/[*?[\]\\]/g, '').trim()
+
   return (
-    <div className="sp-keys-layout">
-      <TreePane>
-        <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey}
-          onContext={onTreeContext} menuFor={keyMenu?.path} />
-      </TreePane>
-      <div className="sp-view fill">
-        <div className="sp-bar rk-bar">
-          <FilterInput className="rk-filter" label={t('Filter keys (pattern)')} placeholder={t('Search keys, or a pattern like user:*')} value={pattern} onChange={onFilterChange} />
-          <span className="sp-note">{rows.length === 1 ? t('1 key loaded') : t('{n} keys loaded', {n: rows.length})}</span>
-          <div className="rk-actions">
-            <button className="primary rk-add" onClick={() => setAddPrefix(treePrefix)}><IconPlus size={13} />{t('Add key')}</button>
-            <RefreshButton busy={busy} onReload={refresh} />
-            <button className="icon ghost" aria-label={t('More actions')} title={t('More actions')} aria-haspopup="menu" aria-expanded={!!menu}
-              onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({x: r.right - 210, y: r.bottom + 4}) }}><IconMore size={16} /></button>
-          </div>
+    <div className="rk-keys">
+      <div className="sp-bar rk-bar">
+        <FilterInput className="rk-filter" label={t('Search keys')} placeholder={t('Search keys, or a pattern like user:*')} value={pattern} onChange={onFilterChange} />
+        <span className="sp-note">{rows.length === 1 ? t('1 key loaded') : t('{n} keys loaded', {n: rows.length})}</span>
+        <div className="rk-actions">
+          <button className="primary rk-add" onClick={() => setAddPrefix(treePrefix)}><IconPlus size={13} />{t('Add key')}</button>
+          <RefreshButton busy={busy} onReload={refresh} />
+          <button className="icon ghost" aria-label={t('More actions')} title={t('More actions')} aria-haspopup="menu" aria-expanded={!!menu}
+            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({x: r.right - 210, y: r.bottom + 4}) }}><IconMore size={16} /></button>
         </div>
-        <Err error={error} />
-        {(busy || searching) && pattern && (
-          <div className="rk-searching" role="status">
-            <span className="rk-spin" aria-hidden="true" />
-            <span>{rows.length
-              ? t('Searching… {n} found so far', {n: rows.length})
-              : isPlainSearch(pattern) ? t('Searching for keys holding “{text}”…', {text: pattern}) : t('Searching for {pattern}…', {pattern})}</span>
-            {searching && <button type="button" className="rk-btn" onClick={() => setStopped(true)}>{t('Stop')}</button>}
-          </div>
-        )}
-        {stopped && cursor && (
-          <div className="rk-searching" role="status">
-            <span>{t('Search stopped: there are keys it has not looked at yet.')}</span>
-            <button type="button" className="rk-btn" onClick={() => setStopped(false)}>{t('Keep searching')}</button>
-          </div>
-        )}
-        {!rows.length && !busy && !cursor && !error && <div className="sp-empty">{pattern ? t('No key matches “{pattern}”.', {pattern}) : t('This database has no keys.')}</div>}
-        {rows.length > 0 && (
-          <div className="sp-table sp-table-scroll"><table>
-            <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
-            <tbody>{sorted.map(r => (
-              <tr key={r.key} className={'sp-row-click' + (keyMenu?.path === r.key && !keyMenu.tree ? ' ctx' : '')} onClick={() => setOpenKey(r.key)}
-                onContextMenu={e => { e.preventDefault(); setKeyMenu({x: e.clientX, y: e.clientY, path: r.key, isKey: true, isFolder: false}) }}>
-                <td className="k8s-name"><button className="sp-link m" onClick={e => { e.stopPropagation(); setOpenKey(r.key) }}>{r.key}</button></td>
-                <td><span className="sp-pill">{r.type}</span></td>
-                <td className="n">{ttlText(t, r.ttl_sec)}</td>
-                <td className="n">{sizeText(r.size_bytes)}</td>
-              </tr>))}</tbody>
-          </table>
-          {cursor && <div ref={sentinelRef} className="sp-note sp-tree-note" aria-hidden="true">{loadingMore ? t('Loading…') : ''}</div>}
-          </div>
-        )}
-        {!cursor && rows.length > 0 && !busy && <div className="sp-note">{isPlainSearch(pattern)
-          ? (rows.length === 1 ? t('The only key holding “{text}” is loaded.', {text: pattern}) : t('All {n} keys holding “{text}” are loaded.', {n: rows.length, text: pattern}))
-          : (rows.length === 1 ? t('The only matching key is loaded.') : t('All {n} matching keys are loaded.', {n: rows.length}))}</div>}
+      </div>
+      <div className="sp-keys-layout">
+        <TreePane>
+          <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey}
+            onContext={onTreeContext} menuFor={keyMenu?.path} query={treeQuery} />
+        </TreePane>
+        <div className="sp-view fill">
+          <Err error={error} />
+          {(busy || searching) && pattern && (
+            <div className="rk-searching" role="status">
+              <span className="rk-spin" aria-hidden="true" />
+              <span>{rows.length
+                ? t('Searching… {n} found so far', {n: rows.length})
+                : isPlainSearch(pattern) ? t('Searching for keys holding “{text}”…', {text: pattern}) : t('Searching for {pattern}…', {pattern})}</span>
+              {searching && <button type="button" className="rk-btn" onClick={() => setStopped(true)}>{t('Stop')}</button>}
+            </div>
+          )}
+          {stopped && cursor && (
+            <div className="rk-searching" role="status">
+              <span>{t('Search stopped: there are keys it has not looked at yet.')}</span>
+              <button type="button" className="rk-btn" onClick={() => setStopped(false)}>{t('Keep searching')}</button>
+            </div>
+          )}
+          {!rows.length && !busy && !cursor && !error && <div className="sp-empty">{pattern ? t('No key matches “{pattern}”.', {pattern}) : t('This database has no keys.')}</div>}
+          {rows.length > 0 && (
+            <div className="sp-table sp-table-scroll"><table>
+              <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
+              <tbody>{sorted.map(r => (
+                <tr key={r.key} className={'sp-row-click' + (keyMenu?.path === r.key && !keyMenu.tree ? ' ctx' : '')} onClick={() => setOpenKey(r.key)}
+                  onContextMenu={e => { e.preventDefault(); setKeyMenu({x: e.clientX, y: e.clientY, path: r.key, isKey: true, isFolder: false}) }}>
+                  <td className="k8s-name"><button className="sp-link m" onClick={e => { e.stopPropagation(); setOpenKey(r.key) }}>{r.key}</button></td>
+                  <td><span className="sp-pill">{r.type}</span></td>
+                  <td className="n">{ttlText(t, r.ttl_sec)}</td>
+                  <td className="n">{sizeText(r.size_bytes)}</td>
+                </tr>))}</tbody>
+            </table>
+            {cursor && <div ref={sentinelRef} className="sp-note sp-tree-note" aria-hidden="true">{loadingMore ? t('Loading…') : ''}</div>}
+            </div>
+          )}
+          {!cursor && rows.length > 0 && !busy && <div className="sp-note">{isPlainSearch(pattern)
+            ? (rows.length === 1 ? t('The only key holding “{text}” is loaded.', {text: pattern}) : t('All {n} keys holding “{text}” are loaded.', {n: rows.length, text: pattern}))
+            : (rows.length === 1 ? t('The only matching key is loaded.') : t('All {n} matching keys are loaded.', {n: rows.length}))}</div>}
+        </div>
       </div>
       {openKey && <ValueDrawer sid={sid} redisKey={openKey} onClose={() => setOpenKey('')} onChanged={() => load(pattern)} />}
       {menu && <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions')} onClose={() => setMenu(null)} actions={[

@@ -18,6 +18,8 @@ const (
 // RedisCLIResult is one command's result, formatted the way redis-cli would print it.
 type RedisCLIResult struct {
 	Output string `json:"output"`
+	// set when the command was SELECT: the whole session moved to this database, so the other views reload
+	SwitchedDB *int `json:"switched_db,omitempty"`
 }
 
 // RedisCommand runs one redis-cli-style command line on the session's connection (the top-level one, or a cluster
@@ -39,6 +41,22 @@ func (s *ServerService) RedisCommand(sid, line string) (RedisCLIResult, error) {
 	}
 	if len(args) == 0 {
 		return RedisCLIResult{}, errors.New("enter a command")
+	}
+	switch cmd := strings.ToUpper(args[0]); {
+	case cmd == "SELECT":
+		if len(args) != 2 {
+			return RedisCLIResult{Output: "(error) ERR wrong number of arguments for 'select' command"}, nil
+		}
+		db, err := strconv.Atoi(args[1])
+		if err != nil {
+			return RedisCLIResult{Output: "(error) ERR value is not an integer or out of range"}, nil
+		}
+		if _, err := s.RedisSelectDB(sid, db); err != nil {
+			return RedisCLIResult{Output: "(error) " + err.Error()}, nil
+		}
+		return RedisCLIResult{Output: fmt.Sprintf("OK (this tab now uses database %d)", db), SwitchedDB: &db}, nil
+	case redisCLIRefused(cmd) != "":
+		return RedisCLIResult{Output: fmt.Sprintf("(error) %s is not run here: %s", cmd, redisCLIRefused(cmd))}, nil
 	}
 	argv := make([]any, len(args))
 	for i, a := range args {

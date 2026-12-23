@@ -104,8 +104,6 @@
 .sp-tree-count { color: var(--muted); font-size: 11.5px; flex: none; }
 .sp-tree-type { color: var(--muted); font-size: 11px; flex: none; }
 .sp-tree-note { padding: 6px 8px; }
-.sp-tree-search { display: flex; max-width: none; margin: 2px 2px 6px; }
-.sp-tree-search input { width: 100%; font-size: 12.5px; padding: 5px 28px 5px 8px; }
 
 /* a record's value, right-docked over whatever view is open, closed by its × button, Escape or a click on the dimmed
    backdrop — same visual language as the app's other side panels (hosts-terminal.css), kept separate from them since
@@ -124,6 +122,8 @@
 .sp-ttl-input { width: 100px; appearance: textfield; }
 .sp-ttl-input::-webkit-outer-spin-button, .sp-ttl-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .sp-value-edit { max-height: 360px; resize: vertical; }
+/* in the value panel a long value gets the room the panel has: the editor grows with it instead of stopping at 360px */
+.sp-drawer .sp-value-edit { min-height: 220px; max-height: none; height: max(220px, calc(100vh - 470px)); }
 .sp-pre-inline { margin: 0; font: 12.5px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .sp-head .sp-reboot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--bad, #e5484d); }
 .sp-head .sp-access { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--text); }
@@ -290,8 +290,9 @@ button[aria-busy=true]:disabled { opacity: .7; cursor: progress; }
 
 /* the Keys view's own toolbar: the filter grows to take the room, the actions sit together at the right, Add key the
    one filled button since creating is the main thing done from here */
+.rk-keys { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .rk-bar { flex-wrap: nowrap; gap: 10px; }
-.rk-bar .rk-filter { flex: 1 1 260px; max-width: 480px; }
+.rk-bar .rk-filter { flex: 1 1 320px; max-width: 640px; }
 .rk-bar > .sp-note { white-space: nowrap; }
 .rk-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .rk-actions .rk-add { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; margin-right: 4px; }
@@ -425,3 +426,26 @@ button[aria-busy=true]:disabled { opacity: .7; cursor: progress; }
 .rk-spin { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rk-spin .8s linear infinite; }
 @keyframes rk-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rk-spin { animation-duration: 2.4s; } }
+
+/* the Redis tab's top bar: one row of controls the height of the view switcher, kept apart from what is under it */
+.rd-top { margin-bottom: 12px; min-height: 34px; }
+.rd-top > .danger { height: 30px; }
+/* the database picker: a compact field the height of the view switcher, the icon standing for its label */
+.rd-db { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding-left: 10px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--bg); color: var(--muted); transition: border-color .12s; }
+.rd-db:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.rd-db:focus-within { border-color: var(--accent); }
+.rd-db.busy { opacity: .6; }
+.rd-db svg { flex: none; }
+.rd-db select { width: auto; min-width: 0; height: 32px; padding: 0 30px 0 6px; border: 0; border-radius: 8px; background-color: transparent;
+  background-position: right 10px center; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rd-db select:focus { background-color: transparent; border: 0; }
+
+/* the value panel's resize handle, on its left edge */
+.sp-drawer { max-width: 92vw; }
+.sp-drawer-resizer { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.sp-drawer-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
+.sp-drawer-resizer:hover::after, .sp-drawer-resizer:focus-visible::after, .sp-drawer-back.resizing .sp-drawer-resizer::after { background: var(--accent); }
+.sp-drawer-resizer:focus-visible { outline: none; }
+.sp-drawer-back.resizing, .sp-drawer-back.resizing * { cursor: col-resize; user-select: none; }
+.sp-drawer-back.resizing .sp-drawer { animation: none; }

@@ -1,6 +1,6 @@
 import {createContext, useContext} from 'react'
 import {t} from './i18n'
-import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession} from './types'
+import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession} from './types'
 import type {ServerUsers, UserKey, DockerInspect, DockerObjects, DockerStat, ExecRun, ExecSpec, InventoryOptions, SSHLink, VaultHealth, 
   CacheReport, ConnectionTest, ExportReport, ForwardStatus, Group, Host, HostFilter, Identity, ImportReport, PortForward, Settings,
   ActivityEntry, KnownHost, OpenApp, QueueJob, QueueSpec, RemoteEntry, SftpInfo, SyncDiff, Snippet, SyncStatus, TransferResult, VaultStatus,
@@ -409,6 +409,10 @@ export interface Backend {
     redisOpenNode(sid: string, nodeId: string): Promise<RedisNodeSession>
     /** runs one redis-cli-style command line and reports its reply formatted the way redis-cli prints it */
     redisCommand(sid: string, line: string): Promise<RedisCLIResult>
+    /** the databases for the picker: how many, which one this tab uses, and the ones holding keys */
+    redisDatabases(sid: string): Promise<RedisDBList>
+    /** moves the whole tab (every pooled connection) to another database */
+    redisSelectDB(sid: string, db: number): Promise<RedisInfo>
     /** creates a key, refused when it already exists */
     redisAddKey(sid: string, data: RedisKeyData): Promise<void>
     /** every key matching pattern (all when empty), whole, capped */
@@ -847,6 +851,8 @@ export function wailsBackend(): Backend {
       redisNodes: async s => { const r = await u<RedisNode[]>('ServerService', 'RedisNodes', s); return r ?? [] },
       redisOpenNode: (s, n) => u('ServerService', 'RedisOpenNode', s, n),
       redisCommand: (s, line) => u('ServerService', 'RedisCommand', s, line),
+      redisDatabases: s => u('ServerService', 'RedisDatabases', s),
+      redisSelectDB: (s, db) => u('ServerService', 'RedisSelectDB', s, db),
       redisAddKey: (s, d) => u('ServerService', 'RedisAddKey', s, d),
       redisExport: async (s, p) => { const r = await u<RedisExportResult>('ServerService', 'RedisExport', s, p); return {...r, entries: r.entries ?? []} },
       redisImport: async (s, e, rep) => { const r = await u<RedisImportResult>('ServerService', 'RedisImport', s, e, rep); return {...r, errors: r.errors ?? []} },

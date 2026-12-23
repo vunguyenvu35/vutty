@@ -1,7 +1,6 @@
 import {useMemo, useRef, useState} from 'react'
 import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react'
 import {useT} from '../i18n'
-import {FilterInput} from './shared'
 import {IconChevron, IconFolder, IconKey} from '../ui/Icons'
 import type {RedisKeyRow} from '../types'
 
@@ -116,7 +115,7 @@ function Row({node, depth, expanded, onToggle, selected, onSelectPrefix, onOpenK
 /** The left-hand key-prefix tree of the Keys view: a navigation aid that narrows the flat table on the right to a
  * prefix (reusing its own SCAN MATCH filter), the same role a folder tree plays beside a file list. Built from
  * whatever of the keyspace has been scanned so far (loaded separately, in the background, from the table's own page). */
-export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix, onOpenKey, onContext, menuFor}: {
+export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix, onOpenKey, onContext, menuFor, query = ''}: {
   onContext?: TreeContext
   /** the path whose right-click menu is open, drawn highlighted */
   menuFor?: string
@@ -126,12 +125,13 @@ export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix
   selected: string
   onSelectPrefix(prefix: string): void
   onOpenKey(key: string): void
+  /** the Keys view's one search box: the tree narrows to what holds it (a name, a part of one, or a whole path) */
+  query?: string
 }) {
   const t = useT()
   const root = useMemo(() => buildKeyTree(rows), [rows])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (path: string) => setExpanded(s => { const n = new Set(s); n.has(path) ? n.delete(path) : n.add(path); return n })
-  const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const shown = useMemo(() => (q ? (pruneTree(root, q) ?? {...root, children: new Map()}) : root), [root, q])
   // while searching, show every branch that survived pruning fully open, regardless of what was manually toggled
@@ -139,14 +139,13 @@ export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix
 
   return (
     <nav className="sp-tree" aria-label={t('Key prefixes')}>
-      <FilterInput className="sp-tree-search" label={t('Search the key tree')} placeholder={t('Search…')} value={query} onChange={setQuery} />
       <div className={'sp-tree-row sp-tree-root' + (selected === '' ? ' on' : '')}>
         <button type="button" className="sp-tree-name" onClick={() => onSelectPrefix('')}>{t('All keys')}</button>
         <span className="sp-tree-count">{root.count}</span>
       </div>
       {rows.length === 0 && loading && <div className="sp-note sp-tree-note">{t('Loading…')}</div>}
       {q && sortedChildren(shown).length === 0 && <div className="sp-note sp-tree-note">
-        {truncated ? t('Not among the first {n} keys the tree holds: the search above the table looks through the whole database.', {n: rows.length}) : t('No prefix matches.')}
+        {truncated ? t('Not among the first {n} keys the tree holds: the table shows what the search finds in the whole database.', {n: rows.length}) : t('No prefix matches.')}
       </div>}
       {sortedChildren(shown).map(c => (
         <Row key={c.path} node={c} depth={0} expanded={effectiveExpanded} onToggle={toggle} selected={selected} onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} onContext={onContext} menuFor={menuFor} />

@@ -1,3 +1,4 @@
+import {useState} from 'react'
 import {render, screen} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {RedisKeyTree} from './RedisKeyTree'
@@ -11,10 +12,16 @@ const ROWS: RedisKeyRow[] = [
   {key: 'bot_shield', type: 'set', ttl_sec: -1, size_bytes: 10}, // a bare key with no ':' at all
 ]
 
+// the tree takes its search text from the Keys view's one search box; here a plain input stands in for that box
+function WithSearch(p: React.ComponentProps<typeof RedisKeyTree>) {
+  const [query, setQuery] = useState('')
+  return <><input aria-label="Search the key tree" value={query} onChange={e => setQuery(e.target.value)} /><RedisKeyTree {...p} query={query} /></>
+}
+
 function setup(over: Partial<React.ComponentProps<typeof RedisKeyTree>> = {}) {
   const onSelectPrefix = vi.fn()
   const onOpenKey = vi.fn()
-  render(<RedisKeyTree rows={ROWS} loading={false} truncated={false} selected="" onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} {...over} />)
+  render(<WithSearch rows={ROWS} loading={false} truncated={false} selected="" onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} {...over} />)
   return {onSelectPrefix, onOpenKey}
 }
 
@@ -88,7 +95,7 @@ describe('the Redis key tree', () => {
   it('points to the table search when a capped tree has no match', async () => {
     setup({truncated: true})
     await userEvent.type(screen.getByLabelText('Search the key tree'), 'zzz')
-    expect(screen.getByText(/the search above the table looks through the whole database/)).toBeInTheDocument()
+    expect(screen.getByText(/the table shows what the search finds in the whole database/)).toBeInTheDocument()
   })
 
   it('marks the selected prefix', () => {

@@ -27,6 +27,7 @@ type RedisInfo struct {
 	Mode    string `json:"mode"` // "standalone" or "cluster"
 	Version string `json:"version"`
 	Role    string `json:"role"`
+	DB      int    `json:"db"` // the database this session's connections use
 }
 
 // redisState is the Redis connection a session has open, if any.
@@ -37,6 +38,7 @@ type redisState struct {
 	username string
 	password string
 	tls      bool
+	db       int
 }
 
 func (r *redisState) close() {
@@ -115,9 +117,9 @@ func (s *ServerService) connectRedis(sess *serverSession, via *sshx.Client, addr
 	if sess.redis != nil {
 		sess.redis.close()
 	}
-	sess.redis = &redisState{client: cl, mode: mode, address: addr, username: username, password: password, tls: useTLS}
+	sess.redis = &redisState{client: cl, mode: mode, address: addr, username: username, password: password, tls: useTLS, db: db}
 	sess.rmu.Unlock()
-	return RedisInfo{Mode: mode, Version: m["redis_version"], Role: m["role"]}, nil
+	return RedisInfo{Mode: mode, Version: m["redis_version"], Role: m["role"], DB: db}, nil
 }
 
 func hostOnly(addr string) string {

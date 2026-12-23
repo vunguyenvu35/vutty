@@ -76,6 +76,21 @@ describe('the Redis Keys table write path', () => {
     expect(handle).toHaveAttribute('aria-valuenow', '240')
   })
 
+  it('lets the value panel be made wider or narrower from its left edge, and remembers it', async () => {
+    localStorage.removeItem('vutty.redis.drawerWidth')
+    setup()
+    await userEvent.click(await screen.findByRole('button', {name: 'user:42'}))
+    const handle = await screen.findByRole('separator', {name: 'Resize the value panel'})
+    expect(handle).toHaveAttribute('aria-valuenow', '460')
+    handle.focus()
+    await userEvent.keyboard('{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}') // to the left is wider: the panel opens from the right
+    expect(handle).toHaveAttribute('aria-valuenow', '560')
+    expect(localStorage.getItem('vutty.redis.drawerWidth')).toBe('560')
+    expect(screen.getByRole('dialog')).toHaveStyle({width: '560px'})
+    await userEvent.keyboard('{Home}')
+    expect(handle).toHaveAttribute('aria-valuenow', '460')
+  })
+
   it('sets and then removes a TTL', async () => {
     const be = setup()
     await userEvent.click(await screen.findByRole('button', {name: 'user:42'}))

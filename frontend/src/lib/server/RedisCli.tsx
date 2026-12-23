@@ -10,7 +10,7 @@ type Entry = {command: string; output: string; error?: boolean}
  * allowed, e.g. SET "my key" "hello world"). It runs the command exactly as typed, destructive ones included, with no
  * confirmation of its own — the same trust a terminal already gets elsewhere in this app.
  */
-export function RedisCli({sid}: {sid: string}) {
+export function RedisCli({sid, onSwitchedDB}: {sid: string; onSwitchedDB?(db: number): void}) {
   const be = useBackend()
   const t = useT()
   const [history, setHistory] = useState<Entry[]>([])
@@ -30,6 +30,7 @@ export function RedisCli({sid}: {sid: string}) {
       const r = await be.server.redisCommand(sid, cmd)
       setHistory(h => [...h, {command: cmd, output: r.output}])
       setLine('')
+      if (r.switched_db !== undefined) onSwitchedDB?.(r.switched_db) // SELECT moved the whole tab: the other views reload
     } catch (e) {
       setHistory(h => [...h, {command: cmd, output: errMsg(e), error: true}])
     } finally {

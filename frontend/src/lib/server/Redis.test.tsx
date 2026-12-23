@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react'
+import {render, screen, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {Redis} from './Redis'
 import {host, makeFake, Providers, type Fake} from '../../test/fakeBackend'
@@ -33,7 +33,7 @@ describe('the Redis tab', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
     await screen.findByText(/Standalone/)
     await userEvent.click(screen.getByRole('button', {name: 'Empty database'}))
-    expect(window.confirm).toHaveBeenCalledWith('Empty this database? Every key in it is deleted. This cannot be undone.')
+    expect(window.confirm).toHaveBeenCalledWith('Empty database 0? Every key in it is deleted. This cannot be undone.')
     expect(calls(be, 'server.redisFlush')).toHaveLength(1)
   })
 
@@ -95,5 +95,34 @@ describe('the Redis tab', () => {
     expect(calls(be, 'server.redisCommand')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', {name: 'Clear history'}))
     expect(screen.queryByText('PING')).toBeNull()
+  })
+
+  it('the database picker moves Keys and Overview together, and names the database before emptying it', async () => {
+    const be = setup()
+    be.state.server.redis.otherDBs = {5: [{key: 'only:in5', type: 'string', ttl_sec: -1, size_bytes: 8}]}
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    await screen.findByText(/Standalone/)
+    const picker = screen.getByRole('combobox', {name: 'Database'})
+    await within(picker).findByRole('option', {name: 'db5 · 1 keys'})
+    await userEvent.selectOptions(picker, '5')
+    expect(calls(be, 'server.redisSelectDB').map(c => c[1])).toEqual([5])
+    await userEvent.click(screen.getByRole('button', {name: 'Keys'}))
+    await screen.findByRole('button', {name: 'only:in5'})
+    expect(screen.queryByRole('button', {name: 'session:abc123'})).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name: 'Empty database'}))
+    expect(window.confirm).toHaveBeenCalledWith('Empty database 5? Every key in it is deleted. This cannot be undone.')
+  })
+
+  it('SELECT in the CLI moves the whole tab, so the picker and Keys follow it', async () => {
+    const be = setup()
+    be.state.server.redis.otherDBs = {5: [{key: 'only:in5', type: 'string', ttl_sec: -1, size_bytes: 8}]}
+    await userEvent.click(screen.getByRole('button', {name: 'Connect'}))
+    await screen.findByText(/Standalone/)
+    await userEvent.click(screen.getByRole('button', {name: 'CLI'}))
+    await userEvent.type(screen.getByRole('textbox'), 'select 5{Enter}')
+    await screen.findByText('OK (this tab now uses database 5)')
+    expect(screen.getByRole('combobox', {name: 'Database'})).toHaveValue('5')
+    await userEvent.click(screen.getByRole('button', {name: 'Keys'}))
+    await screen.findByRole('button', {name: 'only:in5'})
   })
 })

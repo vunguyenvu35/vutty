@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
 import {useBackend} from '../backend'
 import {useT} from '../i18n'
 import {errMsg} from '../util'
@@ -8,8 +8,9 @@ import {RedisKeys} from './RedisKeys'
 import {RedisOverview} from './RedisOverview'
 import {RedisNodes} from './RedisNodes'
 import {RedisCli} from './RedisCli'
+import {IconDatabase} from '../ui/Icons'
 import {Err} from './shared'
-import type {Host, RedisInfo, RedisNode} from '../types'
+import type {Host, RedisDBList, RedisInfo, RedisNode} from '../types'
 
 const addrKey = (hostId: string) => 'vutty.redis.address.' + hostId
 const rememberedAddr = (hostId: string): string => { try { return localStorage.getItem(addrKey(hostId)) || '127.0.0.1:6379' } catch { return '127.0.0.1:6379' } }
@@ -48,14 +49,14 @@ function Connect({hostId, onConnect}: {hostId: string; onConnect(address: string
 }
 
 /** Empties the database the tab is connected to: asked for with a confirm dialog, like every other destructive action here. */
-function FlushButton({sid}: {sid: string}) {
+function FlushButton({sid, db}: {sid: string; db: number}) {
   const be = useBackend()
   const t = useT()
   const confirm = useConfirm()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const run = async () => {
-    if (!(await confirm(t('Empty this database? Every key in it is deleted. This cannot be undone.'), {confirmLabel: t('Empty database'), danger: true}))) return
+    if (!(await confirm(t('Empty database {n}? Every key in it is deleted. This cannot be undone.', {n: db}), {confirmLabel: t('Empty database'), danger: true}))) return
     setBusy(true)
     try { await be.server.redisFlush(sid); toast.info(t('The database is now empty.')) } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
@@ -67,17 +68,52 @@ function FlushButton({sid}: {sid: string}) {
  * A standalone connection (RedisConnPanel) is already connected when it gives initialInfo, and has no host of its own to
  * remember an address against: the Connect form and "Change connection" never show then.
  */
+/**
+ * Picks the database the whole tab works on. Switching rebuilds the tab's connections on the server, so the Overview,
+ * Keys and CLI all move together; the list is read again each time it is opened, for fresh key counts.
+ */
+function DBPicker({sid, db, onSwitched}: {sid: string; db: number; onSwitched(info: RedisInfo): void}) {
+  const be = useBackend()
+  const t = useT()
+  const toast = useToast()
+  const [list, setList] = useState<RedisDBList | null>(null)
+  const [busy, setBusy] = useState(false)
+  const reload = useCallback(() => { be.server.redisDatabases(sid).then(setList, () => { /* the picker still offers 0-15 */ }) }, [be, sid])
+  useEffect(() => { reload() }, [reload, db])
+  const count = Math.max(list?.count ?? 16, db + 1)
+  const keysIn = (i: number) => list?.dbs.find(d => d.index === i)?.keys ?? 0
+  const pick = async (next: number) => {
+    if (next === db) return
+    setBusy(true)
+    try { onSwitched(await be.server.redisSelectDB(sid, next)) } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
+  }
+  return (
+    <label className={'rd-db' + (busy ? ' busy' : '')} title={t('The database this tab works on')}>
+      <IconDatabase size={13} />
+      <select value={db} disabled={busy} onFocus={reload} onMouseDown={reload} onChange={e => void pick(Number(e.target.value))} aria-label={t('Database')}>
+        {Array.from({length: count}, (_, i) => (
+          <option key={i} value={i}>{keysIn(i) ? t('db{n} · {keys} keys', {n: i, keys: keysIn(i).toLocaleString()}) : t('db{n} · empty', {n: i})}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Host; visible: boolean; initialInfo?: RedisInfo}) {
   const be = useBackend()
   const t = useT()
   const [info, setInfo] = useState<RedisInfo | null>(initialInfo ?? null)
   const [view, setView] = useState<View>('overview')
   const [node, setNode] = useState<{sid: string; info: RedisInfo; address: string} | null>(null)
+  // the database the tab works on; Overview and Keys remount on a switch so nothing from the old one stays on screen
+  const [db, setDb] = useState(initialInfo?.db ?? 0)
+  const switched = (next: number) => { setDb(next); setInfo(i => (i ? {...i, db: next} : i)) }
 
   const connect = async (address: string, username: string, password: string, tls: boolean, db: number) => {
     const i = await be.server.redisConnect(sid, address, username, password, tls, db)
     if (host) rememberAddr(host.id, address)
     setInfo(i)
+    setDb(i.db ?? db)
   }
 
   if (!info) return <Connect hostId={host?.id ?? ''} onConnect={connect} />
@@ -97,7 +133,7 @@ export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Ho
 
   return (
     <div className="sp" role="region" aria-label={t('Redis')}>
-      <div className="sp-bar">
+      <div className="sp-bar rd-top">
         <div className="segmented" role="group" aria-label={t('Redis views')}>
           <button aria-pressed={view === 'overview'} className={view === 'overview' ? 'on' : ''} onClick={() => setView('overview')}>{t('Overview')}</button>
           <button aria-pressed={view === 'keys'} className={view === 'keys' ? 'on' : ''} onClick={() => setView('keys')}>{t('Keys')}</button>
@@ -106,14 +142,15 @@ export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Ho
         </div>
         {node && <span className="sp-note">{t('Node: {address}', {address: node.address})}</span>}
         <span className="sp-note">{activeInfo.mode === 'cluster' ? t('Cluster · {version}', {version: activeInfo.version}) : t('Standalone · {version}', {version: activeInfo.version})}</span>
+        {!node && info.mode !== 'cluster' && <DBPicker sid={sid} db={db} onSwitched={i => switched(i.db ?? 0)} />}
         {node && <button onClick={closeNode}>{t('Back to nodes')}</button>}
-        <FlushButton sid={activeSid} />
+        <FlushButton sid={activeSid} db={node ? 0 : db} />
         {!node && !initialInfo && <button onClick={() => setInfo(null)}>{t('Change connection')}</button>}
       </div>
-      <div className="sp-keep fill" hidden={view !== 'overview'}><RedisOverview key={activeSid} sid={activeSid} visible={visible && view === 'overview'} /></div>
-      <div className="sp-keep fill" hidden={view !== 'keys'}><RedisKeys key={activeSid} sid={activeSid} onServerInfo={() => setView('overview')} /></div>
+      <div className="sp-keep fill" hidden={view !== 'overview'}><RedisOverview key={activeSid + ':' + (node ? 0 : db)} sid={activeSid} visible={visible && view === 'overview'} /></div>
+      <div className="sp-keep fill" hidden={view !== 'keys'}><RedisKeys key={activeSid + ':' + (node ? 0 : db)} sid={activeSid} onServerInfo={() => setView('overview')} /></div>
       {info.mode === 'cluster' && !node && <div className="sp-keep" hidden={view !== 'nodes'}><RedisNodes sid={sid} onOpen={openNode} /></div>}
-      <div className="sp-keep fill" hidden={view !== 'cli'}><RedisCli key={activeSid} sid={activeSid} /></div>
+      <div className="sp-keep fill" hidden={view !== 'cli'}><RedisCli key={activeSid} sid={activeSid} onSwitchedDB={node ? undefined : switched} /></div>
     </div>
   )
 }
