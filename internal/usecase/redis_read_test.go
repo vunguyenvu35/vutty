@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -182,5 +183,27 @@ func TestRedisRefusesBeforeAnySession(t *testing.T) {
 	}
 	if _, err := s.RedisValue("nope", "k"); err == nil {
 		t.Fatal("expected a not-connected error")
+	}
+}
+
+func TestParseRedisOverviewKeepsInfoSectionsInOrderAndNamesAFork(t *testing.T) {
+	info := "# Server\r\nredis_version:7.2.4\r\nserver_name:valkey\r\nvalkey_version:8.2.0\r\nuptime_in_seconds:90\r\n\r\n" +
+		"# Memory\r\nused_memory:100\r\nmaxmemory:1000\r\nmaxmemory_human:1000B\r\n\r\n# Modules\r\n\r\n# Keyspace\r\ndb0:keys=3,expires=1,avg_ttl=0\r\n"
+	o := parseRedisOverview(info, 3)
+	if o.ServerName != "valkey" || o.ServerVersion != "8.2.0" || o.MaxMemory != 1000 || o.MaxMemoryHuman != "1000B" {
+		t.Fatalf("overview = %+v, want valkey 8.2.0 with a 1000-byte limit", o)
+	}
+	var names []string
+	for _, s := range o.Sections {
+		names = append(names, s.Name)
+	}
+	if strings.Join(names, ",") != "Server,Memory,Modules,Keyspace" {
+		t.Fatalf("sections = %v, want Server,Memory,Modules,Keyspace in order", names)
+	}
+	if len(o.Sections[2].Fields) != 0 || o.Sections[3].Fields[0] != (RedisInfoField{Key: "db0", Value: "keys=3,expires=1,avg_ttl=0"}) {
+		t.Fatalf("Modules/Keyspace = %+v / %+v", o.Sections[2], o.Sections[3])
+	}
+	if p := parseRedisOverview("redis_version:7\r\n", 0); p.ServerName != "" || p.ServerVersion != "" || len(p.Sections) != 1 {
+		t.Fatalf("plain Redis with no header = %+v, want no fork name and one section", p)
 	}
 }

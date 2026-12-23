@@ -42,6 +42,8 @@
 .sp-sort { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .sp-sort:hover:not(:disabled) { background: none; color: var(--text, inherit); }
 .sp-table td { padding: 12px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* a row that opens on a click anywhere in it, not only on its name, so the whole row is the target */
+.sp-table tbody tr.sp-row-click { cursor: pointer; }
 .sp-table tr:last-child td { border-bottom: 0; }
 .sp-table tbody tr:hover { background: var(--bg-3); }
 /* a table that owns the view's whole remaining height (its .sp-view needs class "fill" too) scrolls on its own, with a
@@ -76,15 +78,17 @@
    still growing to fill the rest), the same two-pane shape as a folder tree beside a file list. */
 .sp-keys-layout { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 14px; align-items: stretch; }
 .sp-tree { width: 240px; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--bg-2); border-radius: 8px; padding: 6px; }
-.sp-tree-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 0; border-radius: 6px; }
+.sp-tree-row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px 0 0; border-radius: 6px; cursor: pointer; }
+.sp-tree-row:hover { background: var(--bg-3); }
 .sp-tree-row.on { background: var(--bg-3); }
+.sp-tree-row.on .sp-tree-name { color: var(--accent); }
 .sp-tree-row.sp-tree-root { font-weight: 600; padding-left: 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); border-radius: 0; padding-bottom: 6px; }
 .sp-tree-twisty { width: 16px; height: 16px; flex: none; display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
 .sp-tree-twisty svg { transition: transform .1s; }
 .sp-tree-twisty.open svg { transform: rotate(90deg); }
 /* the icon tells key from folder at a glance, not just the twisty arrow (easy to miss at this size): a folder is
    accent-colored like the tree's other navigation, a key is muted like a leaf, since opening it is the main action */
-.sp-tree-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; cursor: pointer; padding: 3px 0; }
+.sp-tree-name { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; cursor: pointer; padding: 0; }
 .sp-tree-name svg { flex: none; }
 .sp-tree-name.is-folder svg { color: var(--accent); }
 .sp-tree-name.is-key svg { color: var(--muted); }
@@ -275,3 +279,94 @@ button[aria-busy=true]:disabled { opacity: .7; cursor: progress; }
 .vnc-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
 .vnc-screen { position: absolute; inset: 0; }
 .vnc-login { display: grid; gap: 10px; width: min(320px, 90%); padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel, var(--bg)); }
+
+/* the Keys view's own toolbar: the filter grows to take the room, the actions sit together at the right, Add key the
+   one filled button since creating is the main thing done from here */
+.rk-bar { flex-wrap: nowrap; gap: 10px; }
+.rk-bar .rk-filter { flex: 1 1 260px; max-width: 480px; }
+.rk-bar > .sp-note { white-space: nowrap; }
+.rk-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.rk-actions .rk-add { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; margin-right: 4px; }
+
+/* Add key / Export / Import dialogs */
+.rk-form { display: flex; flex-direction: column; gap: 16px; }
+.rk-form label.field { margin: 0; }
+.rk-form .mono, .rk-preview, .rk-file b { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.rk-form input:not([type=checkbox]):not([type=radio]), .rk-form textarea { width: 100%; box-sizing: border-box; }
+.rk-form textarea { resize: vertical; min-height: 128px; line-height: 1.5; }
+.rk-group > span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; letter-spacing: .03em; }
+.rk-rows { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; padding-right: 2px; }
+.rk-row { display: grid; grid-template-columns: 1fr 1fr 30px; gap: 6px; align-items: center; }
+.rk-row.one { grid-template-columns: 1fr 30px; }
+.rk-row.score { grid-template-columns: 1fr 120px 30px; }
+.rk-row button.icon { color: var(--muted); }
+.rk-row button.icon:hover:not(:disabled) { color: var(--danger); }
+.rk-add-row { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 8px; font-size: 12.5px; color: var(--accent); }
+.rk-ttl-row { display: flex; align-items: center; gap: 10px; }
+.rk-ttl-row .rk-ttl { width: 120px !important; flex: none; appearance: textfield; }
+.rk-ttl::-webkit-outer-spin-button, .rk-ttl::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rk-hint { color: var(--muted); font-size: 12px; margin: 0; }
+.rk-warn { color: var(--danger); font-size: 12px; margin: 0; }
+.rk-choices { display: flex; flex-direction: column; gap: 8px; }
+.rk-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .12s, background .12s; }
+.rk-choice:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.rk-choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rk-choice input[type=radio] { width: auto; flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.rk-choice > span { flex: 1; min-width: 0; }
+.rk-choice b { display: block; font-weight: 600; font-size: 13px; }
+.rk-choice small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.rk-file { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rk-file b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
+.rk-preview { list-style: none; margin: 0; padding: 6px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-height: 190px; overflow: auto; }
+.rk-preview li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.rk-preview li:last-child { border-bottom: 0; }
+.rk-preview .k { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-preview .rk-more { color: var(--muted); justify-content: center; font-family: inherit; }
+.rk-errors li { color: var(--danger); }
+
+/* Redis Overview: a heading with the product and the refresh controls, the numbers at a glance, then INFO by section. */
+.ro { gap: 14px; overflow: auto; min-height: 0; container-type: inline-size; }
+.ro-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ro-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.ro-title h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.ro-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ro-auto { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+.ro-auto .switch { transform: scale(.85); }
+
+/* nine numbers: one row when there is room, else 5 + 4, else 3 × 3, never a lone straggler */
+.ro-stats { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 700px) { .ro-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 1180px) { .ro-stats { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.ro-stat { gap: 2px; padding: 11px 14px 12px; }
+.ro-stat h3 { margin-bottom: 2px; }
+.ro-stat-value { font: 500 17px/1.3 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ro-stat .sp-note { font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.ro-meter { height: 4px; border-radius: 2px; background: var(--bg-3); overflow: hidden; margin-top: 6px; }
+.ro-meter span { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .3s; }
+.ro-meter span.warm { background: #e0a23b; }
+.ro-meter span.hot { background: var(--danger); }
+
+.ro-info-bar { margin-top: 4px; }
+.ro-filter { flex: 1 1 260px; max-width: 420px; }
+.ro-info-bar .ro-actions button { font-size: 12px; color: var(--muted); }
+.ro-info-bar .ro-actions button:hover { color: var(--fg); }
+
+.ro-sections { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+.ro-sec { border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); overflow: hidden; }
+.ro-sec-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 13px; font-weight: 600; color: var(--fg); cursor: pointer; }
+.ro-sec-head:hover:not(:disabled) { background: var(--bg-3); }
+.ro-sec-head:disabled { cursor: default; opacity: 1; }
+.ro-sec-name { flex: 1; min-width: 0; }
+.ro-sec-count { font: 500 11.5px/1 ui-monospace, Menlo, monospace; color: var(--muted); padding: 3px 7px; border-radius: 10px; background: var(--bg-3); }
+.ro-sec-head svg { color: var(--muted); transform: rotate(-90deg); transition: transform .15s; flex: none; }
+.ro-sec.open .ro-sec-head svg { transform: none; }
+.ro-sec.open .ro-sec-head { border-bottom: 1px solid var(--line); }
+.ro-fields { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ro-fields th, .ro-fields td { padding: 5px 14px; text-align: left; vertical-align: top; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ro-fields tr:first-child th, .ro-fields tr:first-child td { border-top: 0; }
+.ro-fields th { width: 38%; max-width: 320px; font: 400 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); word-break: break-all; }
+.ro-fields td { font: 400 12px/1.5 ui-monospace, Menlo, monospace; word-break: break-all; user-select: text; }
+.ro-fields tr:hover th, .ro-fields tr:hover td { background: color-mix(in srgb, var(--bg-3) 50%, transparent); }
+.ro-fields mark, .ro-sec-name mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.ro-none { padding: 10px 14px; }

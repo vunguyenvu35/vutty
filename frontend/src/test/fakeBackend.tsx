@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS} from '../lib/settings/defaults'
 import {k8sApi, makeK8s, type K8sFake} from './fakeK8s'
 import type {ServerUsers, UserKey, DockerObjects, ExecRun, ServerBackup, ServerClock, ServerIncident, ServerCerts, ServerCleanup, ServerContainers, ServerFleetHost, ServerFolder, ServerSchedule, ServerAudit, ServerFleetResult, ServerUpgrade, ServerLogin, ServerSecurity, ServerSystem, ServerUpdates, ServerWeb, ServerWebResult, WebSiteFile, ServerOverview, ServerPorts, ServerProcess, ServerUnit, SSHLink, VaultHealth, ActivityEntry, KnownHost, QueueJob, RemoteEntry, SyncDiff, TransferResult, ConnectionTest, ForwardStatus, Group, Host, Identity, PortForward, Settings, Snippet, VaultStatus,
   OpenApp, CacheReport, AiCommandCheck, AiModelList, AiPreview, AiProvider, AiReply, AiSessionState, AiSettings, McpImportItem, McpServer, McpTool, Cluster, ClusterPreview,
-  RedisInfo, RedisOverview, RedisKeyRow, RedisValue, RedisNode, RedisConn} from '../lib/types'
+  RedisInfo, RedisOverview, RedisKeyRow, RedisValue, RedisNode, RedisConn, RedisKeyData} from '../lib/types'
 
 export interface Fake extends Backend {
   state: {
@@ -88,7 +88,7 @@ export interface Fake extends Backend {
       failAction: string
       openError: string
       /** the Redis tab: a fake keyspace, paged by key index (cursor is the next index as a string) */
-      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string}
+      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string; importFile: RedisKeyData[]; importFileError: string}
     }
     /** the Kubernetes tab: the cluster the fake answers for (see fakeK8s.ts) */
     k8s: K8sFake
@@ -239,7 +239,15 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       openError: '',
       redis: {
         info: {mode: 'standalone', version: '7.2.4', role: 'master'},
-        overview: {mode: 'standalone', version: '7.2.4', role: 'master', uptime_sec: 86400, connected_clients: 3, used_memory: 2 * 1024 * 1024, used_memory_human: '2.00M', ops_per_sec: 12, keyspace_hits: 4000, keyspace_misses: 120, db_size: 3},
+        overview: {mode: 'standalone', version: '7.2.4', role: 'master', uptime_sec: 86400, connected_clients: 3, used_memory: 2 * 1024 * 1024, used_memory_human: '2.00M', ops_per_sec: 12, keyspace_hits: 4000, keyspace_misses: 120, db_size: 3,
+          max_memory: 8 * 1024 * 1024, max_memory_human: '8.00M', server_name: '', server_version: '',
+          sections: [
+            {name: 'Server', fields: [{key: 'redis_version', value: '7.2.4'}, {key: 'redis_mode', value: 'standalone'}, {key: 'os', value: 'Linux 6.1 x86_64'}]},
+            {name: 'Clients', fields: [{key: 'connected_clients', value: '3'}, {key: 'blocked_clients', value: '0'}]},
+            {name: 'Memory', fields: [{key: 'used_memory', value: '2097152'}, {key: 'used_memory_human', value: '2.00M'}, {key: 'maxmemory_policy', value: 'allkeys-lru'}]},
+            {name: 'Modules', fields: []},
+            {name: 'Keyspace', fields: [{key: 'db0', value: 'keys=3,expires=1,avg_ttl=0'}]},
+          ]},
         keys: [
           {key: 'session:abc123', type: 'string', ttl_sec: 1800, size_bytes: 64},
           {key: 'user:42', type: 'hash', ttl_sec: -1, size_bytes: 256},
@@ -254,6 +262,8 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         nodes: [],
         cliOutput: 'OK',
         cliError: '',
+        importFile: [],
+        importFileError: '',
       },
     },
     k8s: makeK8s(),
@@ -914,6 +924,42 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         rec('server.redisCommand', line)
         if (state.server.redis.cliError) throw state.server.redis.cliError
         return {output: state.server.redis.cliOutput}
+      },
+      redisAddKey: async (sid, d) => {
+        rec('server.redisAddKey', d)
+        if (state.server.failAction) throw state.server.failAction
+        if (state.server.redis.keys.find(k => k.key === d.key)) throw 'that key already exists'
+        state.server.redis.keys.push({key: d.key, type: d.type, ttl_sec: d.ttl_sec, size_bytes: 0})
+        state.server.redis.values[d.key] = {...d, truncated: false}
+      },
+      redisExport: async (sid, pattern) => {
+        rec('server.redisExport', pattern)
+        if (state.server.failAction) throw state.server.failAction
+        const re = new RegExp('^' + (pattern || '*').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$')
+        const entries = state.server.redis.keys.filter(k => re.test(k.key)).map(k => {
+          const v = state.server.redis.values[k.key]
+          return {key: k.key, type: k.type, ttl_sec: k.ttl_sec, string: v?.string, hash: v?.hash, list: v?.list, set: v?.set, zset: v?.zset}
+        })
+        return {entries, skipped: 0, truncated: false}
+      },
+      redisImport: async (sid, entries, replace) => {
+        rec('server.redisImport', entries.length, replace)
+        if (state.server.failAction) throw state.server.failAction
+        let imported = 0, skipped = 0
+        for (const d of entries) {
+          const exists = state.server.redis.keys.some(k => k.key === d.key)
+          if (exists && !replace) { skipped++; continue }
+          state.server.redis.keys = state.server.redis.keys.filter(k => k.key !== d.key)
+          state.server.redis.keys.push({key: d.key, type: d.type, ttl_sec: d.ttl_sec, size_bytes: 0})
+          state.server.redis.values[d.key] = {...d, truncated: false}
+          imported++
+        }
+        return {imported, skipped, failed: 0, errors: []}
+      },
+      redisReadImportFile: async path => {
+        rec('server.redisReadImportFile', path)
+        if (state.server.redis.importFileError) throw state.server.redis.importFileError
+        return state.server.redis.importFile.map(d => ({...d}))
       },
     },
     local: {

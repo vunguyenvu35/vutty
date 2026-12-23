@@ -110,8 +110,8 @@ export function Redis({sid, host, visible, initialInfo}: {sid: string; host?: Ho
         <FlushButton sid={activeSid} />
         {!node && !initialInfo && <button onClick={() => setInfo(null)}>{t('Change connection')}</button>}
       </div>
-      <div className="sp-keep" hidden={view !== 'overview'}><RedisOverview key={activeSid} sid={activeSid} visible={visible && view === 'overview'} /></div>
-      <div className="sp-keep fill" hidden={view !== 'keys'}><RedisKeys key={activeSid} sid={activeSid} /></div>
+      <div className="sp-keep fill" hidden={view !== 'overview'}><RedisOverview key={activeSid} sid={activeSid} visible={visible && view === 'overview'} /></div>
+      <div className="sp-keep fill" hidden={view !== 'keys'}><RedisKeys key={activeSid} sid={activeSid} onServerInfo={() => setView('overview')} /></div>
       {info.mode === 'cluster' && !node && <div className="sp-keep" hidden={view !== 'nodes'}><RedisNodes sid={sid} onOpen={openNode} /></div>}
       <div className="sp-keep fill" hidden={view !== 'cli'}><RedisCli key={activeSid} sid={activeSid} /></div>
     </div>

@@ -78,13 +78,13 @@ function Row({node, depth, expanded, onToggle, selected, onSelectPrefix, onOpenK
   const primary = () => { if (node.isKey) onOpenKey(node.path); else { onSelectPrefix(node.path); onToggle(node.path) } }
   return (
     <div>
-      <div className={'sp-tree-row' + (isSelected ? ' on' : '')} style={{paddingLeft: 4 + depth * 14}}>
+      <div className={'sp-tree-row' + (isSelected ? ' on' : '')} style={{paddingLeft: 4 + depth * 14}} onClick={primary}>
         {hasChildren ? (
-          <button type="button" className={'sp-tree-twisty' + (isOpen ? ' open' : '')} aria-label={isOpen ? t('Collapse') : t('Expand')} aria-expanded={isOpen} onClick={() => onToggle(node.path)}>
+          <button type="button" className={'sp-tree-twisty' + (isOpen ? ' open' : '')} aria-label={isOpen ? t('Collapse') : t('Expand')} aria-expanded={isOpen} onClick={e => { e.stopPropagation(); onToggle(node.path) }}>
             <IconChevron size={11} />
           </button>
         ) : <span className="sp-tree-twisty" aria-hidden="true" />}
-        <button type="button" className={'sp-tree-name' + (node.isKey ? ' is-key' : ' is-folder')} onClick={primary} title={node.isKey ? t('Open the value of {key}', {key: node.path}) : node.path}>
+        <button type="button" className={'sp-tree-name' + (node.isKey ? ' is-key' : ' is-folder')} onClick={e => { e.stopPropagation(); primary() }} title={node.isKey ? t('Open the value of {key}', {key: node.path}) : node.path}>
           {node.isKey ? <IconKey size={13} /> : <IconFolder size={13} />}
           <span className="sp-tree-label">{node.name}</span>
         </button>

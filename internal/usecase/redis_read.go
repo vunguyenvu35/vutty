@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -56,6 +57,50 @@ type RedisOverview struct {
 	KeyspaceHits     int64  `json:"keyspace_hits"`
 	KeyspaceMisses   int64  `json:"keyspace_misses"`
 	DBSize           int64  `json:"db_size"`
+	// 0 when no limit is set
+	MaxMemory      int64  `json:"max_memory"`
+	MaxMemoryHuman string `json:"max_memory_human"`
+	// a fork that names itself (Valkey: server_name, valkey_version); empty for Redis itself
+	ServerName    string `json:"server_name"`
+	ServerVersion string `json:"server_version"`
+	// every line of INFO, by section, in the order the server gave them
+	Sections []RedisInfoSection `json:"sections"`
+}
+
+type RedisInfoField struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+type RedisInfoSection struct {
+	Name   string           `json:"name"`
+	Fields []RedisInfoField `json:"fields"`
+}
+
+// parseRedisInfoSections keeps INFO's own grouping ("# Memory") and order; a section with no field (Modules on a server
+// with none loaded) is kept too, so the screen shows it is empty rather than missing.
+func parseRedisInfoSections(info string) []RedisInfoSection {
+	out := []RedisInfoSection{}
+	for _, line := range strings.Split(info, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			out = append(out, RedisInfoSection{Name: strings.TrimSpace(strings.TrimPrefix(line, "#")), Fields: []RedisInfoField{}})
+			continue
+		}
+		i := strings.IndexByte(line, ':')
+		if i <= 0 {
+			continue
+		}
+		if len(out) == 0 {
+			out = append(out, RedisInfoSection{Name: "Info", Fields: []RedisInfoField{}})
+		}
+		last := &out[len(out)-1]
+		last.Fields = append(last.Fields, RedisInfoField{Key: line[:i], Value: line[i+1:]})
+	}
+	return out
 }
 
 func parseRedisOverview(info string, dbsize int64) RedisOverview {
@@ -68,9 +113,12 @@ func parseRedisOverview(info string, dbsize int64) RedisOverview {
 		Mode: mode, Version: m["redis_version"], Role: m["role"],
 		UptimeSec: infoInt(m, "uptime_in_seconds"), ConnectedClients: infoInt(m, "connected_clients"),
 		UsedMemory: infoInt(m, "used_memory"), UsedMemoryHuman: m["used_memory_human"],
-		OpsPerSec: infoInt(m, "instantaneous_ops_per_sec"),
+		OpsPerSec:    infoInt(m, "instantaneous_ops_per_sec"),
 		KeyspaceHits: infoInt(m, "keyspace_hits"), KeyspaceMisses: infoInt(m, "keyspace_misses"),
-		DBSize: dbsize,
+		DBSize:    dbsize,
+		MaxMemory: infoInt(m, "maxmemory"), MaxMemoryHuman: m["maxmemory_human"],
+		ServerName: m["server_name"], ServerVersion: m[m["server_name"]+"_version"],
+		Sections: parseRedisInfoSections(info),
 	}
 }
 

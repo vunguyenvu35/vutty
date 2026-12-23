@@ -1,0 +1,116 @@
+import {render, screen, within} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {RedisKeys} from './RedisKeys'
+import {makeFake, Providers, type Fake} from '../../test/fakeBackend'
+
+const calls = (be: Fake, n: string) => be.state.calls.filter(c => c[0] === n)
+
+function setup(onServerInfo?: () => void) {
+  const be = makeFake({})
+  render(<Providers be={be}><RedisKeys sid="srv1" onServerInfo={onServerInfo} /></Providers>)
+  return be
+}
+
+async function openMenuItem(name: string) {
+  await userEvent.click(await screen.findByRole('button', {name: 'More actions'}))
+  await userEvent.click(screen.getByRole('menuitem', {name}))
+}
+
+describe('the Redis Keys toolbar', () => {
+  it('adds a hash key with its fields and an expiry, then opens it', async () => {
+    const be = setup()
+    await screen.findByText('3 keys loaded')
+    await userEvent.click(screen.getByRole('button', {name: 'Add key'}))
+    const dialog = screen.getByRole('dialog', {name: 'Add key'})
+    await userEvent.type(within(dialog).getByLabelText('Key name'), 'user:7')
+    await userEvent.click(within(dialog).getByRole('radio', {name: 'Hash'}))
+    await userEvent.type(within(dialog).getByLabelText('Field 1'), 'name')
+    await userEvent.type(within(dialog).getByLabelText('Value 1'), 'Ann')
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Add field'}))
+    await userEvent.type(within(dialog).getByLabelText('Field 2'), 'age')
+    await userEvent.type(within(dialog).getByLabelText('Value 2'), '30')
+    await userEvent.type(within(dialog).getByLabelText('Expire after, in seconds'), '60')
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Add key'}))
+
+    expect(calls(be, 'server.redisAddKey')[0][1]).toEqual({key: 'user:7', type: 'hash', ttl_sec: 60, hash: {name: 'Ann', age: '30'}})
+    expect(screen.queryByRole('dialog', {name: 'Add key'})).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog', {name: 'Value of user:7'})).toBeInTheDocument()
+  })
+
+  it('cannot add a key with no name, and shows why an existing key is refused', async () => {
+    setup()
+    await screen.findByText('3 keys loaded')
+    await userEvent.click(screen.getByRole('button', {name: 'Add key'}))
+    const dialog = screen.getByRole('dialog', {name: 'Add key'})
+    const submit = within(dialog).getByRole('button', {name: 'Add key'})
+    expect(submit).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Key name'), 'user:42')
+    await userEvent.click(submit)
+    expect(await within(dialog).findByText('that key already exists')).toBeInTheDocument()
+  })
+
+  it('exports the keys matching the filter as an export file', async () => {
+    const be = setup()
+    await screen.findByText('3 keys loaded')
+    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'user:*')
+    await openMenuItem('Export keys…')
+    const dialog = screen.getByRole('dialog', {name: 'Export keys'})
+    expect(within(dialog).getByRole('radio', {name: /Keys matching the filter/})).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Export…'}))
+
+    expect(calls(be, 'server.redisExport')[0][1]).toBe('user:*')
+    const [, name, text] = calls(be, 'system.saveText')[0]
+    expect(name).toMatch(/^redis-keys-.*\.json$/)
+    const file = JSON.parse(text as string)
+    expect(file.format).toBe('vutty-redis-export')
+    expect(file.entries.map((e: {key: string}) => e.key)).toEqual(['user:42'])
+    expect(screen.queryByRole('dialog', {name: 'Export keys'})).not.toBeInTheDocument()
+  })
+
+  it('shows what a picked file holds, then imports it leaving existing keys alone unless asked', async () => {
+    const be = setup()
+    be.state.server.redis.importFile = [
+      {key: 'user:42', type: 'string', ttl_sec: -1, string: 'new'},
+      {key: 'fresh:1', type: 'set', ttl_sec: -1, set: ['a']},
+    ]
+    await screen.findByText('3 keys loaded')
+    await openMenuItem('Import keys…')
+    const dialog = await screen.findByRole('dialog', {name: 'Import keys'})
+    expect(within(dialog).getByText('picked')).toBeInTheDocument()
+    expect(within(dialog).getByText('fresh:1')).toBeInTheDocument()
+    expect(within(dialog).getByText('A key already in this database is left as it is; only new keys are written.')).toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByLabelText('Replace keys that already exist'))
+    expect(within(dialog).getByText(/is deleted and written again from the file/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByLabelText('Replace keys that already exist'))
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Import 2 keys'}))
+
+    expect(calls(be, 'server.redisImport')[0].slice(1)).toEqual([2, false])
+    expect(screen.queryByRole('dialog', {name: 'Import keys'})).not.toBeInTheDocument()
+    expect(await screen.findByText('Imported 1 keys; 1 already there were left alone.')).toBeInTheDocument()
+  })
+
+  it('says so when the picked file is not an export', async () => {
+    const be = setup()
+    be.state.server.redis.importFileError = 'that file is not a Redis export'
+    await screen.findByText('3 keys loaded')
+    await openMenuItem('Import keys…')
+    expect(await screen.findByText('that file is not a Redis export')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', {name: 'Import keys'})).not.toBeInTheDocument()
+  })
+
+  it('opens the server info, and refreshes both the table and the tree', async () => {
+    const onServerInfo = vi.fn()
+    const be = setup(onServerInfo)
+    await screen.findByText('3 keys loaded')
+    await openMenuItem('Server info')
+    expect(onServerInfo).toHaveBeenCalled()
+
+    const before = calls(be, 'server.redisKeys').length
+    be.state.server.redis.keys.push({key: 'late:1', type: 'string', ttl_sec: -1, size_bytes: 1})
+    await userEvent.click(screen.getByRole('button', {name: 'Refresh'}))
+    await screen.findByText('4 keys loaded')
+    expect(screen.getByRole('button', {name: 'late'})).toBeInTheDocument()
+    expect(calls(be, 'server.redisKeys').length).toBeGreaterThanOrEqual(before + 2)
+  })
+})

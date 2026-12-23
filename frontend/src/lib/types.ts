@@ -883,7 +883,14 @@ export interface RedisInfo {mode: 'standalone' | 'cluster'; version: string; rol
 export interface RedisOverview {
   mode: 'standalone' | 'cluster'; version: string; role: string; uptime_sec: number; connected_clients: number
   used_memory: number; used_memory_human: string; ops_per_sec: number; keyspace_hits: number; keyspace_misses: number; db_size: number
+  /** 0 when no limit is set */
+  max_memory: number; max_memory_human: string
+  /** a fork that names itself (Valkey); empty for Redis itself */
+  server_name: string; server_version: string
+  /** every line of INFO, by section, in the server's own order */
+  sections: RedisInfoSection[]
 }
+export interface RedisInfoSection {name: string; fields: {key: string; value: string}[]}
 export interface RedisKeyRow {key: string; type: string; ttl_sec: number; size_bytes: number}
 /** one SCAN page; cursor is "" when there is no more to load */
 export interface RedisKeyList {rows: RedisKeyRow[]; cursor: string}
@@ -903,6 +910,15 @@ export interface RedisNode {
 export interface RedisNodeSession {sid: string; info: RedisInfo}
 /** one CLI command's reply, formatted the way redis-cli would print it */
 export interface RedisCLIResult {output: string}
+/** one whole key, as Add key writes it and as an export file holds it: only the field of its type is set; ttl_sec -1 is none */
+export interface RedisKeyData {
+  key: string; type: string; ttl_sec: number
+  string?: string; hash?: Record<string, string>; list?: string[]; set?: string[]; zset?: RedisZMember[]
+}
+/** skipped: keys of a type an export cannot carry (a stream); truncated: more keys matched than the export's cap */
+export interface RedisExportResult {entries: RedisKeyData[]; skipped: number; truncated: boolean}
+/** skipped: already there, with replace off; errors: the first few failures, "key: reason" */
+export interface RedisImportResult {imported: number; skipped: number; failed: number; errors: string[]}
 
 /** A Kubernetes cluster reached with a kubeconfig that someone gave the user. The kubeconfig itself stays in the vault. */
 export interface Cluster {

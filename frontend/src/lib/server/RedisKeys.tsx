@@ -5,11 +5,13 @@ import {useT} from '../i18n'
 import {errMsg} from '../util'
 import {useConfirm} from '../ui/Confirm'
 import {useToast} from '../ui/Toast'
-import {IconClose} from '../ui/Icons'
-import {Err, Loading, Toolbar, FilterInput} from './shared'
+import {IconClose, IconDownload, IconMore, IconPlus, IconServer, IconUpload} from '../ui/Icons'
+import {CtxMenu} from '../ui/CtxMenu'
+import {Err, Loading, FilterInput, RefreshButton} from './shared'
 import {age} from './KubernetesShared'
 import {RedisKeyTree} from './RedisKeyTree'
-import type {RedisKeyRow, RedisValue} from '../types'
+import {AddKeyModal, ExportModal, ImportModal} from './RedisKeyActions'
+import type {RedisKeyData, RedisKeyRow, RedisValue} from '../types'
 
 /** keys for the tree's own background scan: the whole keyspace, independent of the table's filter and page, capped
  * so a pathologically large database cannot hang the tab. */
@@ -222,9 +224,10 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
 }
 
 /** The Keys view of the Redis tab: a table like the Kubernetes Resources tab, paged with SCAN. Picking a row opens its value. */
-export function RedisKeys({sid}: {sid: string}) {
+export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): void}) {
   const be = useBackend()
   const t = useT()
+  const toast = useToast()
   const [pattern, setPattern] = useState('')
   const [rows, setRows] = useState<RedisKeyRow[]>([])
   const [cursor, setCursor] = useState('')
@@ -237,6 +240,11 @@ export function RedisKeys({sid}: {sid: string}) {
   const [treeRows, setTreeRows] = useState<RedisKeyRow[]>([])
   const [treeLoading, setTreeLoading] = useState(true)
   const [treeTruncated, setTreeTruncated] = useState(false)
+  const [treeTick, setTreeTick] = useState(0)
+  const [menu, setMenu] = useState<{x: number; y: number} | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState<{path: string; entries: RedisKeyData[]} | null>(null)
 
   const load = useCallback((p: string) => {
     setBusy(true)
@@ -271,7 +279,19 @@ export function RedisKeys({sid}: {sid: string}) {
       }
     })().catch(() => {}).finally(() => { if (!cancelled) setTreeLoading(false) })
     return () => { cancelled = true }
-  }, [be, sid])
+  }, [be, sid, treeTick])
+
+  const refresh = () => { load(pattern); setTreeTick(n => n + 1) }
+
+  const startImport = async () => {
+    try {
+      const path = await be.system.pickFile(t('Import keys'))
+      if (!path) return
+      const entries = await be.server.redisReadImportFile(path)
+      if (!entries.length) { toast.error(t('That file holds no keys.')); return }
+      setImporting({path, entries})
+    } catch (e) { toast.error(errMsg(e)) }
+  }
 
   const selectPrefix = (prefix: string) => { setTreePrefix(prefix); setPattern(prefix ? prefix + ':*' : '') }
   const onFilterChange = (p: string) => { setTreePrefix(''); setPattern(p) }
@@ -311,18 +331,24 @@ export function RedisKeys({sid}: {sid: string}) {
     <div className="sp-keys-layout">
       <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey} />
       <div className="sp-view fill">
-        <Toolbar busy={busy} onReload={() => load(pattern)}>
-          <FilterInput label={t('Filter keys (pattern)')} placeholder={t('e.g. user:*')} value={pattern} onChange={onFilterChange} />
+        <div className="sp-bar rk-bar">
+          <FilterInput className="rk-filter" label={t('Filter keys (pattern)')} placeholder={t('Filter keys, e.g. user:*')} value={pattern} onChange={onFilterChange} />
           <span className="sp-note">{t('{n} keys loaded', {n: rows.length})}</span>
-        </Toolbar>
+          <div className="rk-actions">
+            <button className="primary rk-add" onClick={() => setAdding(true)}><IconPlus size={13} />{t('Add key')}</button>
+            <RefreshButton busy={busy} onReload={refresh} />
+            <button className="icon ghost" aria-label={t('More actions')} title={t('More actions')} aria-haspopup="menu" aria-expanded={!!menu}
+              onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({x: r.right - 210, y: r.bottom + 4}) }}><IconMore size={16} /></button>
+          </div>
+        </div>
         <Err error={error} />
         {!rows.length && !busy && !error && <div className="sp-empty">{t('No keys match this pattern.')}</div>}
         {rows.length > 0 && (
           <div className="sp-table sp-table-scroll"><table>
             <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
             <tbody>{sorted.map(r => (
-              <tr key={r.key}>
-                <td className="k8s-name"><button className="sp-link m" onClick={() => setOpenKey(r.key)}>{r.key}</button></td>
+              <tr key={r.key} className="sp-row-click" onClick={() => setOpenKey(r.key)}>
+                <td className="k8s-name"><button className="sp-link m" onClick={e => { e.stopPropagation(); setOpenKey(r.key) }}>{r.key}</button></td>
                 <td><span className="sp-pill">{r.type}</span></td>
                 <td className="n">{ttlText(t, r.ttl_sec)}</td>
                 <td className="n">{sizeText(r.size_bytes)}</td>
@@ -334,6 +360,14 @@ export function RedisKeys({sid}: {sid: string}) {
         {!cursor && rows.length > 0 && !busy && <div className="sp-note">{t('All {n} matching keys are loaded.', {n: rows.length})}</div>}
       </div>
       {openKey && <ValueDrawer sid={sid} redisKey={openKey} onClose={() => setOpenKey('')} onChanged={() => load(pattern)} />}
+      {menu && <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions')} onClose={() => setMenu(null)} actions={[
+        ...(onServerInfo ? [{key: 'info', label: t('Server info'), icon: <IconServer size={14} />, onSelect: onServerInfo}] : []),
+        {key: 'export', label: t('Export keys…'), icon: <IconDownload size={14} />, separator: !!onServerInfo, onSelect: () => setExporting(true)},
+        {key: 'import', label: t('Import keys…'), icon: <IconUpload size={14} />, onSelect: () => { void startImport() }},
+      ]} />}
+      {adding && <AddKeyModal sid={sid} prefix={treePrefix} onClose={() => setAdding(false)} onAdded={k => { setAdding(false); refresh(); setOpenKey(k) }} />}
+      {exporting && <ExportModal sid={sid} pattern={pattern} onClose={() => setExporting(false)} />}
+      {importing && <ImportModal sid={sid} path={importing.path} entries={importing.entries} onClose={() => setImporting(null)} onImported={refresh} />}
     </div>
   )
 }
