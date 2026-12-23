@@ -16,6 +16,7 @@ import {ShortcutsEditor} from './ShortcutsEditor'
 import {capture, formatCombo, matches} from '../shortcuts/shortcuts'
 import type {Appearance} from './appearance'
 import type {CursorStyle, Settings, ThemeMode, VaultStatus} from '../types'
+import {CHARACTERS, characterOf, MascotFigure, type Character} from '../assistant/Mascot'
 import {DONATE_NETWORKS, KOFI, SHOW_CRYPTO_DONATE} from '../donate'
 
 // what is not on the first page is loaded when it is first needed, so the window opens and answers clicks at once
@@ -158,6 +159,7 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const [scroll, setScroll] = useState(String(s.scrollback))
   const [zoomText, setZoomText] = useState(String(s.zoom))
   const [bgOpacity, setBgOpacity] = useState(s.terminal_bg_opacity)
+  const characterName = (c: Character) => ({robot: t('Robot'), cat: t('Cat'), ghost: t('Ghost'), slime: t('Slime'), owl: t('Owl')})[c]
   useEffect(() => { setBgOpacity(s.terminal_bg_opacity) }, [s.terminal_bg_opacity])
   useEffect(() => { setZoomText(String(s.zoom)) }, [s.zoom])
   const commitZoom = () => { const n = Math.round(Number(zoomText)); const v = Number.isFinite(n) && zoomText.trim() !== '' ? Math.max(80, Math.min(160, n)) : s.zoom; setZoomText(String(v)); if (v !== s.zoom) update({zoom: v}) }
@@ -578,6 +580,18 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
                     <div className="setting-row">
                       <div><b>{t('Assistant character')}</b><div className="muted">{t('A small robot in the bottom-right corner of a terminal. Click it to open the AI assistant.')}</div></div>
                       <Switch label={t('Assistant character')} checked={s.assistant_mascot} onChange={v => update({assistant_mascot: v})} />
+                    </div>
+                    <div className="setting-row">
+                      <div><b>{t('Character')}</b><div className="muted">{t('Its face shows what the assistant is doing: thinking, answering, waiting for your OK, done.')}</div></div>
+                      <div className="mascot-picker" role="radiogroup" aria-label={t('Character')}>
+                        {CHARACTERS.map(c => (
+                          <button key={c} role="radio" aria-checked={characterOf(s.assistant_character) === c} disabled={!s.assistant_mascot}
+                            onClick={() => update({assistant_character: c})}>
+                            <MascotFigure character={c} size={34} />
+                            {characterName(c)}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </section>
                   <section className="card-section">

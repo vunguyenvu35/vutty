@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -131,6 +132,10 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.settings.TerminalBackground = strings.TrimSpace(in.TerminalBackground)
 	s.c.settings.TerminalBackgroundOpacity = min(max(in.TerminalBackgroundOpacity, 5), 60)
 	s.c.settings.AssistantMascot = in.AssistantMascot
+	s.c.settings.AssistantCharacter = in.AssistantCharacter
+	if !slices.Contains(assistantCharacters, in.AssistantCharacter) {
+		s.c.settings.AssistantCharacter = "robot"
+	}
 	s.c.settings.AutoUpdateCheck = in.AutoUpdateCheck
 	s.c.settings.BiometricOnOpen = in.BiometricOnOpen
 	s.c.settings.Suggest = in.Suggest
@@ -145,6 +150,9 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.stampPrefs(before)
 	return s.c.settings, s.c.saveSettings()
 }
+
+// assistantCharacters are the characters of the assistant in the corner of a terminal (frontend lib/assistant/Mascot.tsx)
+var assistantCharacters = []string{"robot", "cat", "ghost", "slime", "owl"}
 
 var themeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 

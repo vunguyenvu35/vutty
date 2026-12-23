@@ -259,8 +259,8 @@
 .mascot-bot:hover:not(:disabled), .mascot-bot:focus-visible { opacity: 1; transform: scale(1.08); background: none; border-color: transparent; }
 .mascot-bot svg { display: block; overflow: visible; }
 .mascot-body { animation: mascot-float 3.2s ease-in-out infinite; }
-.mascot-shadow { fill: #000; opacity: .28; transform-origin: 32px 72px; animation: mascot-shadow 3.2s ease-in-out infinite; }
-.mascot-eyes { transform-origin: 32px 27px; animation: mascot-blink 4.5s infinite; }
+.mascot-shadow { fill: #000; opacity: .28; transform-box: fill-box; transform-origin: center; animation: mascot-shadow 3.2s ease-in-out infinite; }
+.mascot-eyes { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.5s infinite; }
 .mascot-light { animation: mascot-glow 1.8s ease-in-out infinite; }
 .mascot-hand { transform-origin: 44px 54px; }
 .mascot-bot:hover .mascot-hand { animation: mascot-wave .5s ease-in-out 3; }
@@ -277,3 +277,32 @@
 @keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 @keyframes mascot-glow { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @keyframes mascot-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-35deg) translate(1px, -3px); } }
+
+/* the character's moods (lib/assistant/mood.ts): while the assistant works it is fully visible and says what it is doing */
+.mascot.busy .mascot-bot { opacity: 1; }
+.mascot.busy .mascot-bubble { opacity: 1; transform: none; }
+.mascot[data-mood=asking] .mascot-bubble { border-color: var(--accent); color: var(--accent); animation: mascot-glow 1.2s ease-in-out infinite; }
+.mascot[data-mood=error] .mascot-bubble { border-color: var(--danger); color: var(--danger); }
+.mascot-eyes[data-eyes=happy], .mascot-eyes[data-eyes=error], .mascot-eyes[data-eyes=asking] { animation: none; }
+.mascot-ponder { animation: mascot-ponder 2.4s ease-in-out infinite; }
+.mascot-talk { transform-box: fill-box; transform-origin: center; animation: mascot-talk .26s ease-in-out infinite alternate; }
+.mascot[data-mood=thinking] .mascot-body { animation-duration: 1.6s; }
+.mascot[data-mood=thinking] .mascot-light { animation-duration: .6s; }
+.mascot[data-mood=happy] .mascot-body { animation: mascot-hop .45s ease-out 3; }
+.mascot[data-mood=happy] .mascot-hand { animation: mascot-wave .5s ease-in-out 3; }
+.mascot[data-mood=error] .mascot-body { animation: mascot-shake .4s ease-in-out 2; }
+.mascot-tail { transform-origin: 47px 62px; animation: mascot-tail 2.2s ease-in-out infinite; }
+.mascot[data-mood=talking] .mascot-tail, .mascot[data-mood=happy] .mascot-tail { animation-duration: .6s; }
+
+@keyframes mascot-ponder { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(2.6px, 0); } }
+@keyframes mascot-talk { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+@keyframes mascot-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
+@keyframes mascot-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes mascot-tail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+
+/* Settings → Terminal: the characters to choose from */
+.mascot-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+.mascot-picker button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px 6px; border-radius: 10px; min-width: 64px; font-size: 11.5px; }
+.mascot-picker button[aria-checked=true] { border-color: var(--accent); background: var(--accent-soft); }
+.mascot-picker button:disabled { opacity: .45; }
+.mascot-picker svg .mascot-body, .mascot-picker svg .mascot-eyes, .mascot-picker svg .mascot-shadow, .mascot-picker svg .mascot-tail { animation: none; }

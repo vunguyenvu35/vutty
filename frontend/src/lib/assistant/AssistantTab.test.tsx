@@ -1,4 +1,5 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
+import {getMood} from './mood'
 import userEvent from '@testing-library/user-event'
 import {AssistantTab} from './AssistantTab'
 import {setPaneSession} from '../terminal/panes'
@@ -55,12 +56,15 @@ describe('AssistantTab', () => {
     expect(opts.request_id).toMatch(/^req-[a-z0-9]+$/)
     expect(opts.selection).toBe('')
     expect(screen.getByRole('button', {name: 'Stop'})).toBeInTheDocument()
+    expect(getMood()).toBe('thinking')
     act(() => be.emit(`assistant:chunk:${opts.request_id}`, {text: 'Looking at /var'}))
     expect(await screen.findByText('Looking at /var')).toBeInTheDocument()
+    expect(getMood()).toBe('talking')
     act(() => be.emit(`assistant:done:${opts.request_id}`, reply({commands: [{cmd: 'du -xh /var | sort -h', why: 'biggest folders', risk: 'low', reasons: [], warnings: [], blocked: false, block_reason: ''}], redacted: 2})))
     expect(await screen.findByText('The disk is full.')).toBeInTheDocument()
     expect(screen.getByText('du -xh /var | sort -h')).toBeInTheDocument()
     expect(screen.getByText(/Claude Code · 2 redacted/)).toBeInTheDocument()
+    expect(getMood()).toBe('happy')
     expect(screen.getByRole('button', {name: 'Send'})).toBeInTheDocument()
   })
 

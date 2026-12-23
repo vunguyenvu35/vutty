@@ -760,7 +760,9 @@ export default function App({initial}: {/** an app window opened for this place 
         </div>
         <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
           background={termBg} backgroundOpacity={settings.terminal_bg_opacity}
-          onOpenAssistant={settings.assistant_mascot && !(sidebarOpen && sidebarTab === 'assistant') ? () => { setSidebarTab('assistant'); if (!sidebarOpen) toggleSidebar() } : undefined}
+          character={settings.assistant_character}
+          // it stays while the assistant is open: its face shows what the assistant is doing
+          onOpenAssistant={settings.assistant_mascot ? () => { setSidebarTab('assistant'); if (!sidebarOpen) toggleSidebar() } : undefined}
           onHideMascot={() => { saveSettings({assistant_mascot: false}); toast.info(t('The assistant character is hidden. Settings → Terminal shows it again.')) }}
           renderSettings={() => vault && (
             <SettingsWindow page settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}

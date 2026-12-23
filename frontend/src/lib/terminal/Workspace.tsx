@@ -72,6 +72,8 @@ interface Props {
   backgroundOpacity?: number
   /** the assistant's robot in the corner of a terminal: clicking it opens the assistant */
   onOpenAssistant?(): void
+  /** which character the assistant is (Settings → Terminal) */
+  character?: string
   /** the robot's ×; without onOpenAssistant there is no robot */
   onHideMascot?(): void
 }
@@ -233,7 +235,7 @@ export function Workspace(p: Props) {
       {items}
       {onTerminal && p.background && <div className="term-bg" aria-hidden="true" data-testid="term-bg"
         style={{backgroundImage: `url("${p.background}")`, opacity: (p.backgroundOpacity ?? 15) / 100}} />}
-      {onTerminal && p.onOpenAssistant && <AssistantMascot onOpen={p.onOpenAssistant} onHide={p.onHideMascot} />}
+      {onTerminal && p.onOpenAssistant && <AssistantMascot character={p.character} onOpen={p.onOpenAssistant} onHide={p.onHideMascot} />}
     </div>
   )
 }

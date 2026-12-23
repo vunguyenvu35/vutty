@@ -151,6 +151,8 @@ export interface Settings {
   terminal_bg_opacity: number
   /** the assistant's robot in the bottom-right corner of a terminal */
   assistant_mascot: boolean
+  /** which character that is: robot, cat, ghost, slime or owl */
+  assistant_character: string
   /** look for a newer release when the app opens (at most once a day) */
   auto_update_check: boolean
   account_name: string
