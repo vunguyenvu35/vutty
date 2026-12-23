@@ -88,7 +88,7 @@ export interface Fake extends Backend {
       failAction: string
       openError: string
       /** the Redis tab: a fake keyspace, paged by key index (cursor is the next index as a string) */
-      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string; importFile: RedisKeyData[]; importFileError: string}
+      redis: {info: RedisInfo; overview: RedisOverview; keys: RedisKeyRow[]; values: Record<string, RedisValue>; connectError: string; nodes: RedisNode[]; cliOutput: string; cliError: string; importFile: RedisKeyData[]; importFileError: string; scanPage?: number}
     }
     /** the Kubernetes tab: the cluster the fake answers for (see fakeK8s.ts) */
     k8s: K8sFake
@@ -817,8 +817,14 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       redisOverview: async () => ({...state.server.redis.overview}),
       redisKeys: async (sid, pattern, cursor, count) => {
         rec('server.redisKeys', pattern, cursor, count)
-        const all = state.server.redis.keys.filter(k => !pattern || k.key.includes(pattern.replace(/\*/g, '')))
         const start = Number(cursor || 0)
+        const scan = state.server.redis.scanPage
+        if (scan) { // like real SCAN: walk this many keys, then keep the ones that match, so a page can be empty
+          const needle = pattern.replace(/\*/g, '')
+          const page = state.server.redis.keys.slice(start, start + scan).filter(k => !needle || k.key.includes(needle))
+          return {rows: page.map(k => ({...k})), cursor: start + scan < state.server.redis.keys.length ? String(start + scan) : ''}
+        }
+        const all = state.server.redis.keys.filter(k => !pattern || k.key.includes(pattern.replace(/\*/g, '')))
         const page = all.slice(start, start + count)
         return {rows: page.map(k => ({...k})), cursor: start + count < all.length ? String(start + count) : ''}
       },

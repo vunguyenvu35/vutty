@@ -5,11 +5,11 @@ import {useT} from '../i18n'
 import {errMsg} from '../util'
 import {useConfirm} from '../ui/Confirm'
 import {useToast} from '../ui/Toast'
-import {IconClose, IconDownload, IconMore, IconPlus, IconServer, IconUpload} from '../ui/Icons'
-import {CtxMenu} from '../ui/CtxMenu'
+import {IconCheck, IconChevron, IconClose, IconCopy, IconDownload, IconEye, IconFolder, IconFolderPlus, IconSearch, IconTrash, IconMore, IconPlus, IconServer, IconUpload} from '../ui/Icons'
+import {CtxMenu, type CtxMenuAction} from '../ui/CtxMenu'
 import {Err, Loading, FilterInput, RefreshButton} from './shared'
 import {age} from './KubernetesShared'
-import {RedisKeyTree} from './RedisKeyTree'
+import {RedisKeyTree, TreePane, type TreeTarget} from './RedisKeyTree'
 import {AddKeyModal, ExportModal, ImportModal} from './RedisKeyActions'
 import type {RedisKeyData, RedisKeyRow, RedisValue} from '../types'
 
@@ -49,18 +49,30 @@ function TTLControls({sid, redisKey, ttlSec, onChanged}: {sid: string; redisKey:
     setBusy(true)
     try { await be.server.redisPersist(sid, redisKey); onChanged() } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
+  const presets: [string, number][] = [['1m', 60], ['1h', 3600], ['1d', 86400]]
   return (
-    <div className="sp-card sp-drawer-card">
+    <div className="sp-card sp-drawer-card rk-ttl-card">
       <h3>{t('Expiration')}</h3>
-      <div className="sp-bar">
-        <span className="sp-note">{t('TTL: {ttl}', {ttl: ttlText(t, ttlSec)})}</span>
-        {ttlSec >= 0 && <button onClick={removeTTL} disabled={busy}>{t('Remove expiry')}</button>}
+      <div className="rk-ttl-state">
+        <span className={'rk-ttl-now' + (ttlSec >= 0 ? ' on' : '')}>
+          <i className="rk-dot" aria-hidden="true" />
+          {ttlSec >= 0 ? t('Expires in {ttl}', {ttl: ttlText(t, ttlSec)}) : t('Never expires')}
+        </span>
+        {ttlSec >= 0 && <button type="button" className="rk-btn" onClick={removeTTL} disabled={busy}>{t('Remove expiry')}</button>}
       </div>
-      <div className="sp-bar">
-        <input className="sp-ttl-input" type="number" min={1} aria-label={t('New TTL, in seconds')} value={seconds} onChange={e => setSeconds(e.target.value)} />
-        <span className="sp-note">{t('seconds')}</span>
-        <button onClick={setTTL} disabled={busy || !seconds}>{t('Set TTL')}</button>
-      </div>
+      <form className="rk-ttl-set" onSubmit={e => { e.preventDefault(); void setTTL() }}>
+        <label className="rk-input-unit">
+          <input className="sp-ttl-input" type="number" min={1} inputMode="numeric" placeholder={ttlSec >= 0 ? t('New TTL') : t('Set a TTL')}
+            aria-label={t('New TTL, in seconds')} value={seconds} onChange={e => setSeconds(e.target.value)} />
+          <span aria-hidden="true">{t('seconds')}</span>
+        </label>
+        <div className="rk-presets" role="group" aria-label={t('Quick TTL')}>
+          {presets.map(([label, n]) => (
+            <button key={label} type="button" className={'rk-chip' + (seconds === String(n) ? ' on' : '')} onClick={() => setSeconds(String(n))}>{label}</button>
+          ))}
+        </div>
+        <button type="submit" className="rk-btn rk-btn-accent" disabled={busy || !seconds}>{t('Set TTL')}</button>
+      </form>
     </div>
   )
 }
@@ -93,14 +105,27 @@ function StringEditor({sid, redisKey, value, onChanged}: {sid: string; redisKey:
   const [text, setText] = useState(display)
   const [busy, setBusy] = useState(false)
   useEffect(() => setText(display), [display])
+  const dirty = text !== display
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   const save = async () => {
+    if (!dirty || busy) return
     setBusy(true)
-    try { await be.server.redisSetString(sid, redisKey, text); onChanged() } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
+    try { await be.server.redisSetString(sid, redisKey, text); toast.info(t('Saved {key}.', {key: redisKey})); onChanged() } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
   return (
-    <div className="sp-form">
-      <textarea className="sp-pre sp-value-edit" rows={12} spellCheck={false} value={text} onChange={e => setText(e.target.value)} />
-      <button onClick={save} disabled={busy || text === display}>{t('Save')}</button>
+    <div className={'rk-edit' + (dirty ? ' dirty' : '')}>
+      <textarea className="sp-pre sp-value-edit" rows={12} spellCheck={false} value={text} aria-label={t('Value')}
+        onChange={e => setText(e.target.value)}
+        onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() } }} />
+      <div className="rk-edit-foot">
+        <span className="rk-edit-state" role="status">
+          {dirty ? <><i className="rk-dot" aria-hidden="true" />{t('Unsaved changes')}</> : t('Edit the value, then save with {keys}.', {keys: mac ? '⌘S' : 'Ctrl+S'})}
+        </span>
+        {dirty && <button type="button" className="ghost" onClick={() => setText(display)} disabled={busy}>{t('Revert')}</button>}
+        <button type="button" className="primary rk-save" onClick={save} disabled={busy || !dirty}>
+          <IconCheck size={13} />{busy ? t('Saving…') : t('Save')}
+        </button>
+      </div>
     </div>
   )
 }
@@ -224,6 +249,18 @@ function ValueDrawer({sid, redisKey, onClose, onChanged}: {sid: string; redisKey
 }
 
 /** The Keys view of the Redis tab: a table like the Kubernetes Resources tab, paged with SCAN. Picking a row opens its value. */
+/** a key or prefix as a SCAN pattern that matches it literally: the glob characters in it are escaped */
+export const globLiteral = (s: string) => s.replace(/[\\*?[\]]/g, c => '\\' + c)
+
+/** plain text, with none of SCAN's glob characters: searched as part of a key name (the server does the same) */
+export const isPlainSearch = (p: string) => p !== '' && !/[*?[\]\\]/.test(p)
+/** the SCAN pattern a filter stands for: plain text is looked for anywhere in a name */
+export const searchPattern = (p: string) => (isPlainSearch(p) ? `*${p}*` : p)
+/** a filtered search keeps asking the server for more on its own until it has this many matches or the keyspace ends */
+const SEARCH_FILL = 50
+
+type KeyMenu = {x: number; y: number; path: string; isKey: boolean; isFolder: boolean; tree?: {isOpen: boolean; toggle(): void}}
+
 export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): void}) {
   const be = useBackend()
   const t = useT()
@@ -242,14 +279,25 @@ export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): vo
   const [treeTruncated, setTreeTruncated] = useState(false)
   const [treeTick, setTreeTick] = useState(0)
   const [menu, setMenu] = useState<{x: number; y: number} | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [exporting, setExporting] = useState(false)
+  const [addPrefix, setAddPrefix] = useState<string | null>(null)
+  const [exportPattern, setExportPattern] = useState<string | null>(null)
+  const [keyMenu, setKeyMenu] = useState<KeyMenu | null>(null)
+  const confirm = useConfirm()
   const [importing, setImporting] = useState<{path: string; entries: RedisKeyData[]} | null>(null)
 
+  // every new search bumps this, so a page still on its way for the filter before is dropped instead of mixed in
+  const gen = useRef(0)
+  const [stopped, setStopped] = useState(false)
   const load = useCallback((p: string) => {
+    const mine = ++gen.current
     setBusy(true)
     setError('')
-    be.server.redisKeys(sid, p, '', 200).then(l => { setRows(l.rows); setCursor(l.cursor) }, e => setError(errMsg(e))).finally(() => setBusy(false))
+    setStopped(false)
+    setRows([])
+    setCursor('')
+    be.server.redisKeys(sid, p, '', 200)
+      .then(l => { if (mine === gen.current) { setRows(l.rows); setCursor(l.cursor) } }, e => { if (mine === gen.current) setError(errMsg(e)) })
+      .finally(() => { if (mine === gen.current) setBusy(false) })
   }, [be, sid])
 
   // the pattern runs a new SCAN on the server: a keystroke waits a moment so it does not start one per character
@@ -293,14 +341,59 @@ export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): vo
     } catch (e) { toast.error(errMsg(e)) }
   }
 
+  const copy = (text: string) => be.system.writeClipboard(text).then(() => toast.info(t('Copied {text}.', {text})), e => toast.error(errMsg(e)))
+  const deleteKey = async (key: string) => {
+    if (!(await confirm(t('Delete the key {key}? This cannot be undone.', {key}), {confirmLabel: t('Delete'), danger: true}))) return
+    try {
+      await be.server.redisDelete(sid, [key])
+      if (openKey === key) setOpenKey('')
+      toast.info(t('Deleted the key {key}.', {key}))
+      refresh()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
+  const keyMenuActions = (m: KeyMenu): CtxMenuAction[] => {
+    const out: CtxMenuAction[] = []
+    if (m.isKey) {
+      out.push(
+        {key: 'open', label: t('Open value'), icon: <IconEye size={14} />, onSelect: () => setOpenKey(m.path)},
+        {key: 'copy-key', label: t('Copy key name'), icon: <IconCopy size={14} />, onSelect: () => { void copy(m.path) }},
+        {key: 'export-key', label: t('Export this key…'), icon: <IconDownload size={14} />, onSelect: () => setExportPattern(globLiteral(m.path))},
+      )
+    }
+    if (m.isFolder) {
+      const first = out.length > 0
+      if (m.tree) out.push({key: 'toggle', label: m.tree.isOpen ? t('Collapse') : t('Expand'), icon: <IconChevron size={14} />, separator: first, onSelect: m.tree.toggle})
+      out.push(
+        {key: 'show', label: t('Show the keys in {prefix}', {prefix: m.path}), icon: <IconSearch size={14} />, separator: first && !m.tree, onSelect: () => selectPrefix(m.path)},
+        {key: 'add-here', label: t('Add a key here…'), icon: <IconFolderPlus size={14} />, onSelect: () => setAddPrefix(m.path)},
+        {key: 'copy-prefix', label: t('Copy prefix'), icon: <IconCopy size={14} />, onSelect: () => { void copy(m.path + ':') }},
+        {key: 'export-folder', label: t('Export this folder…'), icon: <IconFolder size={14} />, onSelect: () => setExportPattern(globLiteral(m.path) + ':*')},
+      )
+    }
+    if (m.isKey) out.push({key: 'delete', label: t('Delete key…'), icon: <IconTrash size={14} />, danger: true, separator: true, onSelect: () => { void deleteKey(m.path) }})
+    return out
+  }
+  const onTreeContext = (at: {x: number; y: number}, n: TreeTarget) =>
+    setKeyMenu({...at, path: n.path, isKey: n.isKey, isFolder: n.isFolder, tree: n.isFolder ? {isOpen: n.isOpen, toggle: n.toggle} : undefined})
+
   const selectPrefix = (prefix: string) => { setTreePrefix(prefix); setPattern(prefix ? prefix + ':*' : '') }
   const onFilterChange = (p: string) => { setTreePrefix(''); setPattern(p) }
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMore) return
+    const mine = gen.current
     setLoadingMore(true)
-    be.server.redisKeys(sid, pattern, cursor, 200).then(l => { setRows(r => [...r, ...l.rows]); setCursor(l.cursor) }, e => setError(errMsg(e))).finally(() => setLoadingMore(false))
+    be.server.redisKeys(sid, pattern, cursor, 200)
+      .then(l => { if (mine === gen.current) { setRows(r => [...r, ...l.rows]); setCursor(l.cursor) } }, e => { if (mine === gen.current) setError(errMsg(e)) })
+      .finally(() => setLoadingMore(false))
   }, [be, sid, pattern, cursor, loadingMore])
+
+  // a filter can match few keys of a big keyspace, so a page may come back with nothing yet more to scan: keep going
+  // on its own until there is a screenful or the keyspace ends, unless Stop was pressed
+  const searching = !!pattern && !!cursor && !stopped && rows.length < SEARCH_FILL
+  useEffect(() => {
+    if (searching && !busy && !loadingMore && !error) loadMore()
+  }, [searching, busy, loadingMore, error, loadMore])
 
   // infinite scroll: the next page loads itself once the sentinel below the last row enters the table's own
   // scrolled viewport, so there is no "Load more" button to click
@@ -329,25 +422,44 @@ export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): vo
 
   return (
     <div className="sp-keys-layout">
-      <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey} />
+      <TreePane>
+        <RedisKeyTree rows={treeRows} loading={treeLoading} truncated={treeTruncated} selected={treePrefix} onSelectPrefix={selectPrefix} onOpenKey={setOpenKey}
+          onContext={onTreeContext} menuFor={keyMenu?.path} />
+      </TreePane>
       <div className="sp-view fill">
         <div className="sp-bar rk-bar">
-          <FilterInput className="rk-filter" label={t('Filter keys (pattern)')} placeholder={t('Filter keys, e.g. user:*')} value={pattern} onChange={onFilterChange} />
-          <span className="sp-note">{t('{n} keys loaded', {n: rows.length})}</span>
+          <FilterInput className="rk-filter" label={t('Filter keys (pattern)')} placeholder={t('Search keys, or a pattern like user:*')} value={pattern} onChange={onFilterChange} />
+          <span className="sp-note">{rows.length === 1 ? t('1 key loaded') : t('{n} keys loaded', {n: rows.length})}</span>
           <div className="rk-actions">
-            <button className="primary rk-add" onClick={() => setAdding(true)}><IconPlus size={13} />{t('Add key')}</button>
+            <button className="primary rk-add" onClick={() => setAddPrefix(treePrefix)}><IconPlus size={13} />{t('Add key')}</button>
             <RefreshButton busy={busy} onReload={refresh} />
             <button className="icon ghost" aria-label={t('More actions')} title={t('More actions')} aria-haspopup="menu" aria-expanded={!!menu}
               onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({x: r.right - 210, y: r.bottom + 4}) }}><IconMore size={16} /></button>
           </div>
         </div>
         <Err error={error} />
-        {!rows.length && !busy && !error && <div className="sp-empty">{t('No keys match this pattern.')}</div>}
+        {(busy || searching) && pattern && (
+          <div className="rk-searching" role="status">
+            <span className="rk-spin" aria-hidden="true" />
+            <span>{rows.length
+              ? t('Searching… {n} found so far', {n: rows.length})
+              : isPlainSearch(pattern) ? t('Searching for keys holding “{text}”…', {text: pattern}) : t('Searching for {pattern}…', {pattern})}</span>
+            {searching && <button type="button" className="rk-btn" onClick={() => setStopped(true)}>{t('Stop')}</button>}
+          </div>
+        )}
+        {stopped && cursor && (
+          <div className="rk-searching" role="status">
+            <span>{t('Search stopped: there are keys it has not looked at yet.')}</span>
+            <button type="button" className="rk-btn" onClick={() => setStopped(false)}>{t('Keep searching')}</button>
+          </div>
+        )}
+        {!rows.length && !busy && !cursor && !error && <div className="sp-empty">{pattern ? t('No key matches “{pattern}”.', {pattern}) : t('This database has no keys.')}</div>}
         {rows.length > 0 && (
           <div className="sp-table sp-table-scroll"><table>
             <thead><tr>{th('key', t('Key'))}{th('type', t('Type'))}{th('ttl', t('TTL'), 'n')}{th('size', t('Size'), 'n')}</tr></thead>
             <tbody>{sorted.map(r => (
-              <tr key={r.key} className="sp-row-click" onClick={() => setOpenKey(r.key)}>
+              <tr key={r.key} className={'sp-row-click' + (keyMenu?.path === r.key && !keyMenu.tree ? ' ctx' : '')} onClick={() => setOpenKey(r.key)}
+                onContextMenu={e => { e.preventDefault(); setKeyMenu({x: e.clientX, y: e.clientY, path: r.key, isKey: true, isFolder: false}) }}>
                 <td className="k8s-name"><button className="sp-link m" onClick={e => { e.stopPropagation(); setOpenKey(r.key) }}>{r.key}</button></td>
                 <td><span className="sp-pill">{r.type}</span></td>
                 <td className="n">{ttlText(t, r.ttl_sec)}</td>
@@ -357,16 +469,19 @@ export function RedisKeys({sid, onServerInfo}: {sid: string; onServerInfo?(): vo
           {cursor && <div ref={sentinelRef} className="sp-note sp-tree-note" aria-hidden="true">{loadingMore ? t('Loading…') : ''}</div>}
           </div>
         )}
-        {!cursor && rows.length > 0 && !busy && <div className="sp-note">{t('All {n} matching keys are loaded.', {n: rows.length})}</div>}
+        {!cursor && rows.length > 0 && !busy && <div className="sp-note">{isPlainSearch(pattern)
+          ? (rows.length === 1 ? t('The only key holding “{text}” is loaded.', {text: pattern}) : t('All {n} keys holding “{text}” are loaded.', {n: rows.length, text: pattern}))
+          : (rows.length === 1 ? t('The only matching key is loaded.') : t('All {n} matching keys are loaded.', {n: rows.length}))}</div>}
       </div>
       {openKey && <ValueDrawer sid={sid} redisKey={openKey} onClose={() => setOpenKey('')} onChanged={() => load(pattern)} />}
       {menu && <CtxMenu x={menu.x} y={menu.y} ariaLabel={t('More actions')} onClose={() => setMenu(null)} actions={[
         ...(onServerInfo ? [{key: 'info', label: t('Server info'), icon: <IconServer size={14} />, onSelect: onServerInfo}] : []),
-        {key: 'export', label: t('Export keys…'), icon: <IconDownload size={14} />, separator: !!onServerInfo, onSelect: () => setExporting(true)},
+        {key: 'export', label: t('Export keys…'), icon: <IconDownload size={14} />, separator: !!onServerInfo, onSelect: () => setExportPattern(searchPattern(pattern))},
         {key: 'import', label: t('Import keys…'), icon: <IconUpload size={14} />, onSelect: () => { void startImport() }},
       ]} />}
-      {adding && <AddKeyModal sid={sid} prefix={treePrefix} onClose={() => setAdding(false)} onAdded={k => { setAdding(false); refresh(); setOpenKey(k) }} />}
-      {exporting && <ExportModal sid={sid} pattern={pattern} onClose={() => setExporting(false)} />}
+      {keyMenu && <CtxMenu x={keyMenu.x} y={keyMenu.y} ariaLabel={t('Actions for {name}', {name: keyMenu.path})} onClose={() => setKeyMenu(null)} actions={keyMenuActions(keyMenu)} />}
+      {addPrefix !== null && <AddKeyModal sid={sid} prefix={addPrefix} onClose={() => setAddPrefix(null)} onAdded={k => { setAddPrefix(null); refresh(); setOpenKey(k) }} />}
+      {exportPattern !== null && <ExportModal sid={sid} pattern={exportPattern} onClose={() => setExportPattern(null)} />}
       {importing && <ImportModal sid={sid} path={importing.path} entries={importing.entries} onClose={() => setImporting(null)} onImported={refresh} />}
     </div>
   )

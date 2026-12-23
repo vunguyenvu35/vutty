@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -17,11 +18,15 @@ import (
 // about escaping.
 
 const (
-	redisMaxPattern    = 200 // SCAN MATCH pattern
-	redisScanCount     = 200 // keys asked for per SCAN page
-	redisMaxCollection = 500 // items of a hash/list/set/zset/stream read at once
-	redisMaxString     = 64 << 10
-	redisMaxKeyLen     = 1024
+	redisMaxPattern = 200 // SCAN MATCH pattern
+	redisScanCount  = 200 // keys asked for per SCAN page
+	// a filtered search may match few keys: each SCAN then walks this many, and one call keeps walking until it has a
+	// page of matches, the keyspace ends, or this much time has gone (the screen asks again for the rest)
+	redisSearchScanCount = 1000
+	redisSearchBudget    = 1500 * time.Millisecond
+	redisMaxCollection   = 500 // items of a hash/list/set/zset/stream read at once
+	redisMaxString       = 64 << 10
+	redisMaxKeyLen       = 1024
 )
 
 // redisPatternRe accepts printable ASCII only: a key pattern typed on screen never needs a binary byte.
@@ -157,6 +162,13 @@ func parseRedisCursor(c string) uint64 {
 	return v
 }
 
+// redisPlainSearch reports whether a filter is plain text rather than a pattern: it holds none of SCAN's glob
+// characters, so it is looked for as part of a key name (and as a whole key name, put first) instead of as a pattern
+// that would only ever match a key named exactly that.
+func redisPlainSearch(p string) bool {
+	return p != "" && !strings.ContainsAny(p, `*?[]\`)
+}
+
 // RedisKeys reads one page of the keyspace: pattern may be "" (every key), cursor is "" for the first page and then whatever
 // the previous call returned, count is clamped to a sane page size.
 func (s *ServerService) RedisKeys(sid, pattern, cursor string, count int) (RedisKeyList, error) {
@@ -172,9 +184,35 @@ func (s *ServerService) RedisKeys(sid, pattern, cursor string, count int) (Redis
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), serverTimeout)
 	defer cancel()
-	keys, next, err := cl.Scan(ctx, parseRedisCursor(cursor), pattern, int64(count)).Result()
-	if err != nil {
-		return RedisKeyList{}, err
+	match, perScan := pattern, int64(count)
+	var keys []string
+	if redisPlainSearch(pattern) {
+		match = "*" + pattern + "*"
+		if cursor == "" { // the whole name first: one EXISTS, however big the keyspace
+			if n, err := cl.Exists(ctx, pattern).Result(); err == nil && n > 0 {
+				keys = append(keys, pattern)
+			}
+		}
+	}
+	if match != "" && match != "*" {
+		perScan = redisSearchScanCount
+	}
+	start := time.Now()
+	next := parseRedisCursor(cursor)
+	for {
+		page, n, err := cl.Scan(ctx, next, match, perScan).Result()
+		if err != nil {
+			return RedisKeyList{}, err
+		}
+		for _, k := range page {
+			if k != pattern || !redisPlainSearch(pattern) { // the whole-name match was put first already
+				keys = append(keys, k)
+			}
+		}
+		next = n
+		if next == 0 || len(keys) >= count || perScan == int64(count) || time.Since(start) >= redisSearchBudget {
+			break
+		}
 	}
 	rows := make([]RedisKeyRow, len(keys))
 	for i, k := range keys {

@@ -47,16 +47,55 @@ describe('the Redis Keys table write path', () => {
     expect(calls(be, 'server.redisSetString')[0].slice(1)).toEqual(['session:abc123', 'new-value'])
   })
 
+  it('saves a string with Cmd+S, and Revert puts the edit back', async () => {
+    const be = setup()
+    await userEvent.click(await screen.findByRole('button', {name: 'session:abc123'}))
+    const box = await screen.findByDisplayValue('token-value')
+    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled()
+    expect(screen.queryByRole('button', {name: 'Revert'})).not.toBeInTheDocument()
+    await userEvent.type(box, '-x')
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name: 'Revert'}))
+    expect(box).toHaveValue('token-value')
+    expect(calls(be, 'server.redisSetString')).toHaveLength(0)
+    await userEvent.type(box, '-y')
+    await userEvent.keyboard('{Meta>}s{/Meta}')
+    expect(calls(be, 'server.redisSetString')[0].slice(1)).toEqual(['session:abc123', 'token-value-y'])
+  })
+
+  it('lets the key tree be made wider or narrower, and remembers it', async () => {
+    localStorage.removeItem('vutty.redis.treeWidth')
+    setup()
+    const handle = await screen.findByRole('separator', {name: 'Resize the key tree'})
+    expect(handle).toHaveAttribute('aria-valuenow', '240')
+    handle.focus()
+    await userEvent.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}')
+    expect(handle).toHaveAttribute('aria-valuenow', '320')
+    expect(localStorage.getItem('vutty.redis.treeWidth')).toBe('320')
+    await userEvent.keyboard('{Home}')
+    expect(handle).toHaveAttribute('aria-valuenow', '240')
+  })
+
   it('sets and then removes a TTL', async () => {
     const be = setup()
     await userEvent.click(await screen.findByRole('button', {name: 'user:42'}))
-    await screen.findByText('TTL: no expiry')
+    await screen.findByText('Never expires')
     await userEvent.type(screen.getByLabelText('New TTL, in seconds'), '60')
     await userEvent.click(screen.getByRole('button', {name: 'Set TTL'}))
     expect(calls(be, 'server.redisExpire')[0].slice(1)).toEqual(['user:42', 60])
     await screen.findByRole('button', {name: 'Remove expiry'})
     await userEvent.click(screen.getByRole('button', {name: 'Remove expiry'}))
     expect(calls(be, 'server.redisPersist')[0].slice(1)).toEqual(['user:42'])
+  })
+
+  it('fills the TTL from a quick choice, and Enter sets it', async () => {
+    const be = setup()
+    await userEvent.click(await screen.findByRole('button', {name: 'user:42'}))
+    await screen.findByText('Never expires')
+    await userEvent.click(screen.getByRole('button', {name: '1h'}))
+    expect(screen.getByLabelText('New TTL, in seconds')).toHaveValue(3600)
+    await userEvent.type(screen.getByLabelText('New TTL, in seconds'), '{Enter}')
+    expect(calls(be, 'server.redisExpire')[0].slice(1)).toEqual(['user:42', 3600])
   })
 
   it('removes and adds a hash field, with confirmation for the removal', async () => {

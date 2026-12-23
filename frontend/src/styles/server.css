@@ -77,7 +77,15 @@
 /* the Keys view: a prefix tree on the left (its own scroll, fixed width) next to the filterable table (unchanged,
    still growing to fill the rest), the same two-pane shape as a folder tree beside a file list. */
 .sp-keys-layout { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 14px; align-items: stretch; }
-.sp-tree { width: 240px; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--bg-2); border-radius: 8px; padding: 6px; }
+.sp-tree-pane { position: relative; flex: none; display: flex; min-height: 0; }
+.sp-tree-pane.resizing { user-select: none; }
+.sp-tree-pane.resizing, .sp-tree-pane.resizing * { cursor: col-resize; }
+/* the handle sits in the gap between the tree and the table, a little wider than it looks, so it is easy to grab */
+.sp-tree-resizer { position: absolute; top: 0; bottom: 0; right: -11px; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.sp-tree-resizer::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background .12s; }
+.sp-tree-resizer:hover::after, .sp-tree-resizer:focus-visible::after, .sp-tree-pane.resizing .sp-tree-resizer::after { background: var(--accent); }
+.sp-tree-resizer:focus-visible { outline: none; }
+.sp-tree { width: 100%; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--bg-2); border-radius: 8px; padding: 6px; }
 .sp-tree-row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px 0 0; border-radius: 6px; cursor: pointer; }
 .sp-tree-row:hover { background: var(--bg-3); }
 .sp-tree-row.on { background: var(--bg-3); }
@@ -370,3 +378,50 @@ button[aria-busy=true]:disabled { opacity: .7; cursor: progress; }
 .ro-fields tr:hover th, .ro-fields tr:hover td { background: color-mix(in srgb, var(--bg-3) 50%, transparent); }
 .ro-fields mark, .ro-sec-name mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
 .ro-none { padding: 10px 14px; }
+
+/* the string editor: the value, then a footer with what state it is in and the Save button on the right */
+.rk-edit { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); overflow: hidden; transition: border-color .12s; }
+.rk-edit:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.rk-edit .sp-value-edit { border: 0; border-radius: 0; background: transparent; margin: 0; padding: 10px 12px; outline: none; box-shadow: none; }
+.rk-edit-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg-3) 40%, transparent); }
+.rk-edit-state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-edit.dirty .rk-edit-state { color: var(--fg); }
+.rk-dot { width: 7px; height: 7px; border-radius: 50%; background: #e0a23b; flex: none; }
+.rk-edit-foot button { padding: 5px 12px; font-size: 12.5px; }
+.rk-save { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.rk-save:disabled { opacity: .45; }
+
+/* the value drawer's own controls: a bordered secondary button, so it reads as a button on the card's background */
+.rk-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--fg); }
+.rk-btn:hover:not(:disabled) { background: var(--bg-2); border-color: color-mix(in srgb, var(--fg) 20%, var(--line)); }
+.rk-btn:disabled { opacity: .45; }
+.rk-btn-accent { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); color: var(--accent); font-weight: 600; }
+.rk-btn-accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: var(--accent); }
+
+.rk-ttl-card { gap: 10px; }
+.rk-ttl-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rk-ttl-now { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.rk-ttl-now .rk-dot { background: var(--muted); }
+.rk-ttl-now.on { color: var(--fg); }
+.rk-ttl-now.on .rk-dot { background: #e0a23b; }
+.rk-ttl-set { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rk-input-unit { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); overflow: hidden; transition: border-color .12s; }
+.rk-input-unit:focus-within { border-color: var(--accent); }
+.rk-input-unit input.sp-ttl-input { width: 110px; border: 0; border-radius: 0; background: transparent; padding: 5px 8px; font: 500 12.5px ui-monospace, Menlo, monospace; outline: none; box-shadow: none; }
+.rk-input-unit span { padding: 0 9px; font-size: 11.5px; color: var(--muted); border-left: 1px solid var(--line); align-self: stretch; display: grid; place-items: center; }
+.rk-presets { display: inline-flex; gap: 4px; }
+.rk-chip { padding: 4px 9px; font: 500 11.5px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); }
+.rk-chip:hover { color: var(--fg); background: var(--bg-2); }
+.rk-chip.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rk-ttl-set .rk-btn-accent { margin-left: auto; }
+
+/* the row a right-click menu is open for stays marked while the menu is up */
+.sp-tree-row.ctx { background: var(--bg-3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.sp-table tbody tr.ctx td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* a filtered search still walking the keyspace */
+.rk-searching { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); font-size: 12.5px; color: var(--muted); }
+.rk-searching > span:not(.rk-spin) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-spin { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rk-spin .8s linear infinite; }
+@keyframes rk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rk-spin { animation-duration: 2.4s; } }

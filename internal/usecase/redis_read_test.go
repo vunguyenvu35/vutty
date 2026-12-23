@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
@@ -205,5 +207,57 @@ func TestParseRedisOverviewKeepsInfoSectionsInOrderAndNamesAFork(t *testing.T) {
 	}
 	if p := parseRedisOverview("redis_version:7\r\n", 0); p.ServerName != "" || p.ServerVersion != "" || len(p.Sections) != 1 {
 		t.Fatalf("plain Redis with no header = %+v, want no fork name and one section", p)
+	}
+}
+
+// a filter that matches few keys of a big keyspace must still find them: one page of no match is not the end
+func TestRedisKeysFindsARareMatchAndSearchesPlainTextAsPartOfAName(t *testing.T) {
+	mr := miniredis.RunT(t)
+	for i := 0; i < 3000; i++ {
+		mr.Set(fmt.Sprintf("noise:%04d", i), "v")
+	}
+	const want = "fe:recruiter:seoMetavi:e7afc74cfa04f283a540604ea21c3461"
+	mr.Set(want, "v")
+	mr.Set("fe:other:e7afc74c-copy", "v")
+	s, sid := newRedisTestSessionFor(t, mr)
+
+	all := func(pattern string) []string {
+		var got []string
+		cursor := ""
+		for i := 0; ; i++ {
+			if i > 100 {
+				t.Fatalf("%q: still paging after 100 calls", pattern)
+			}
+			list, err := s.RedisKeys(sid, pattern, cursor, 200)
+			if err != nil {
+				t.Fatalf("%q: %v", pattern, err)
+			}
+			for _, r := range list.Rows {
+				got = append(got, r.Key)
+			}
+			if list.Cursor == "" {
+				return got
+			}
+			cursor = list.Cursor
+		}
+	}
+
+	if got := all("*e7afc74cfa04*"); len(got) != 1 || got[0] != want {
+		t.Fatalf("glob search = %v, want just %q", got, want)
+	}
+	first, err := s.RedisKeys(sid, want, "", 200)
+	if err != nil || len(first.Rows) == 0 || first.Rows[0].Key != want {
+		t.Fatalf("whole name, first page = %+v (err %v), want %q first", first.Rows, err, want)
+	}
+	got := all("e7afc74c")
+	sort.Strings(got)
+	if strings.Join(got, ",") != "fe:other:e7afc74c-copy,"+want {
+		t.Fatalf("plain-text search = %v, want both keys holding it, each once", got)
+	}
+	if got := all(want); len(got) != 1 {
+		t.Fatalf("whole name search = %v, want the key once (not again from the scan)", got)
+	}
+	if got := all("no-such-text"); len(got) != 0 {
+		t.Fatalf("no match = %v", got)
 	}
 }

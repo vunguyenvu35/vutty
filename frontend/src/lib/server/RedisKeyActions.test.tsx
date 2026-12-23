@@ -1,6 +1,6 @@
-import {render, screen, within} from '@testing-library/react'
+import {fireEvent, render, screen, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {RedisKeys} from './RedisKeys'
+import {RedisKeys, globLiteral} from './RedisKeys'
 import {makeFake, Providers, type Fake} from '../../test/fakeBackend'
 
 const calls = (be: Fake, n: string) => be.state.calls.filter(c => c[0] === n)
@@ -112,5 +112,97 @@ describe('the Redis Keys toolbar', () => {
     await screen.findByText('4 keys loaded')
     expect(screen.getByRole('button', {name: 'late'})).toBeInTheDocument()
     expect(calls(be, 'server.redisKeys').length).toBeGreaterThanOrEqual(before + 2)
+  })
+})
+
+describe('the right-click menu on keys and folders', () => {
+  beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+  const items = () => screen.getAllByRole('menuitem').map(i => i.textContent)
+
+  it('offers a key its actions in the table, copies its name and deletes it after asking', async () => {
+    const be = setup()
+    const row = (await screen.findByRole('button', {name: 'session:abc123'})).closest('tr')!
+    fireEvent.contextMenu(row)
+    expect(items()).toEqual(['Open value', 'Copy key name', 'Export this key…', 'Delete key…'])
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Copy key name'}))
+    expect(calls(be, 'system.writeClipboard')[0][1]).toBe('session:abc123')
+    fireEvent.contextMenu(screen.getByRole('button', {name: 'session:abc123'}).closest('tr')!)
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete key…'}))
+    expect(window.confirm).toHaveBeenCalled()
+    expect(calls(be, 'server.redisDelete')[0][1]).toEqual(['session:abc123'])
+  })
+
+  it('offers a folder in the tree its own actions: add a key under it, and export it', async () => {
+    setup()
+    const folder = (await screen.findByRole('button', {name: 'user'})).closest('.sp-tree-row')!
+    fireEvent.contextMenu(folder)
+    expect(items()).toEqual(['Expand', 'Show the keys in user', 'Add a key here…', 'Copy prefix', 'Export this folder…'])
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Add a key here…'}))
+    expect(within(screen.getByRole('dialog', {name: 'Add key'})).getByLabelText('Key name')).toHaveValue('user:')
+    await userEvent.click(within(screen.getByRole('dialog', {name: 'Add key'})).getByRole('button', {name: 'Cancel'}))
+    fireEvent.contextMenu(screen.getByRole('button', {name: 'user'}).closest('.sp-tree-row')!)
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Export this folder…'}))
+    expect(within(screen.getByRole('dialog', {name: 'Export keys'})).getByText('user:*')).toBeInTheDocument()
+  })
+})
+
+describe('globLiteral', () => {
+  it('escapes the glob characters, so a key or prefix matches only itself', () => {
+    expect(globLiteral('plain:key')).toBe('plain:key')
+    expect(globLiteral('a*b?c[1]\\d')).toBe('a\\*b\\?c\\[1\\]\\\\d')
+  })
+})
+
+describe('searching keys', () => {
+  const want = 'fe:recruiter:seoMetavi:e7afc74cfa04f283a540604ea21c3461'
+  function big(scanPage = 50) {
+    const be = makeFake({})
+    for (let i = 0; i < 400; i++) be.state.server.redis.keys.push({key: `noise:${i}`, type: 'string', ttl_sec: -1, size_bytes: 1})
+    be.state.server.redis.keys.push({key: want, type: 'string', ttl_sec: -1, size_bytes: 1})
+    be.state.server.redis.scanPage = scanPage
+    render(<Providers be={be}><RedisKeys sid="srv1" /></Providers>)
+    return be
+  }
+
+  it('keeps scanning past pages with no match, and finds a key from part of its name', async () => {
+    const be = big()
+    await screen.findByText(/keys loaded/)
+    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    expect(await screen.findByRole('button', {name: want}, {timeout: 3000})).toBeInTheDocument()
+    expect(screen.getByText('The only key holding “e7afc74c” is loaded.')).toBeInTheDocument()
+    expect(calls(be, 'server.redisKeys').filter(c => c[1] === 'e7afc74c').length).toBeGreaterThan(2)
+    expect(screen.queryByText(/No key matches/)).not.toBeInTheDocument()
+  })
+
+  it('says there is no match only once the whole keyspace is scanned', async () => {
+    big()
+    await screen.findByText(/keys loaded/)
+    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'nothing-like-it')
+    expect(await screen.findByText('No key matches “nothing-like-it”.', {}, {timeout: 3000})).toBeInTheDocument()
+  })
+
+  it('can be stopped, and picked up again', async () => {
+    const be = big(1)
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    const real = be.server.redisKeys
+    be.server.redisKeys = async (...a) => { if (a[2]) await gate; return real(...a) }
+    await screen.findByText(/keys loaded/)
+    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    await userEvent.click(await screen.findByRole('button', {name: 'Stop'}))
+    release()
+    expect(await screen.findByText('Search stopped: there are keys it has not looked at yet.')).toBeInTheDocument()
+    be.server.redisKeys = real
+    await userEvent.click(screen.getByRole('button', {name: 'Keep searching'}))
+    expect(await screen.findByRole('button', {name: want}, {timeout: 5000})).toBeInTheDocument()
+  })
+
+  it('exports what the search shows: plain text becomes a contains-pattern', async () => {
+    big()
+    await screen.findByText(/keys loaded/)
+    await userEvent.type(screen.getByLabelText('Filter keys (pattern)'), 'e7afc74c')
+    await screen.findByRole('button', {name: want}, {timeout: 3000})
+    await openMenuItem('Export keys…')
+    expect(within(screen.getByRole('dialog', {name: 'Export keys'})).getByText('*e7afc74c*')).toBeInTheDocument()
   })
 })
