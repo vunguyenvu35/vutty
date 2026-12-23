@@ -53,6 +53,12 @@ type Settings struct {
 	// GpuRenderer draws the terminal that has the focus with WebGL, which stays fast on a screen redrawn with every cell coloured (on by default)
 	GpuRenderer  bool `json:"gpu_renderer"`
 	ReduceMotion bool `json:"reduce_motion"` // turn animations off
+	// TerminalBackground is the path of an image drawn faintly over every terminal ("" for none), at
+	// TerminalBackgroundOpacity percent (5..60). Both belong to this machine: the path means nothing on another one.
+	TerminalBackground        string `json:"terminal_bg"`
+	TerminalBackgroundOpacity int    `json:"terminal_bg_opacity"`
+	// AssistantMascot shows the assistant's little robot in the bottom-right corner of a terminal; a click opens the assistant (on by default)
+	AssistantMascot bool `json:"assistant_mascot"`
 	// AutoUpdateCheck: look for a newer release on GitHub when the app opens, at most once a day (on by default)
 	AutoUpdateCheck bool `json:"auto_update_check"`
 	// BiometricOnOpen: the lock screen asks for Touch ID / Windows Hello by itself (on by default)
@@ -85,7 +91,7 @@ type Settings struct {
 func defaultSettings() Settings {
 	return Settings{Theme: "dark", TerminalTheme: "auto", FontSize: 13, FontFamily: "Menlo, Monaco, 'Courier New', monospace",
 		CursorStyle: "block", CursorBlink: true, CopyOnSelect: true, RightClick: "paste", Scrollback: 10000, AutoLockMinutes: 15,
-		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), SyncSeen: allSyncWhat(), Shortcuts: map[string]string{}}
+		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, TerminalBackgroundOpacity: 15, AssistantMascot: true, AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), SyncSeen: allSyncWhat(), Shortcuts: map[string]string{}}
 }
 
 // Core wires the packages together; the services below share one instance.

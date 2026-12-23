@@ -886,3 +886,30 @@ describe('SettingsWindow: What to sync, Redis connections', () => {
     await waitFor(() => expect(be.state.settings.sync_what).toContain('redis_conns'))
   })
 })
+
+describe('SettingsWindow: background and assistant', () => {
+  it('saves a chosen picture and its strength, removes it, and turns the robot off', async () => {
+    const {be} = setup()
+    await tab('Terminal')
+    await userEvent.click(await screen.findByRole('button', {name: 'Choose a background picture'}))
+    await waitFor(() => expect(be.state.settings.terminal_bg).toBe('/tmp/picked'))
+    expect(await screen.findByTestId('term-bg-path')).toHaveTextContent('/tmp/picked')
+    const range = screen.getByRole('slider', {name: 'Picture strength'})
+    fireEvent.change(range, {target: {value: '40'}})
+    fireEvent.pointerUp(range)
+    await waitFor(() => expect(be.state.settings.terminal_bg_opacity).toBe(40))
+    await userEvent.click(screen.getByRole('button', {name: 'Remove'}))
+    await waitFor(() => expect(be.state.settings.terminal_bg).toBe(''))
+    await userEvent.click(screen.getByRole('switch', {name: 'Assistant character'}))
+    await waitFor(() => expect(be.state.settings.assistant_mascot).toBe(false))
+  })
+
+  it('does not save a file that is not a picture', async () => {
+    const {be} = setup()
+    be.system.imageDataUrl = async () => { throw new Error('choose a PNG, JPEG, GIF or WebP picture') }
+    await tab('Terminal')
+    await userEvent.click(await screen.findByRole('button', {name: 'Choose a background picture'}))
+    expect(await screen.findByText(/choose a PNG/)).toBeInTheDocument()
+    expect(be.state.settings.terminal_bg).toBe('')
+  })
+})

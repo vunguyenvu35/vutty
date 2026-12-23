@@ -128,6 +128,9 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.settings.Highlight = in.Highlight
 	s.c.settings.GpuRenderer = in.GpuRenderer
 	s.c.settings.ReduceMotion = in.ReduceMotion
+	s.c.settings.TerminalBackground = strings.TrimSpace(in.TerminalBackground)
+	s.c.settings.TerminalBackgroundOpacity = min(max(in.TerminalBackgroundOpacity, 5), 60)
+	s.c.settings.AssistantMascot = in.AssistantMascot
 	s.c.settings.AutoUpdateCheck = in.AutoUpdateCheck
 	s.c.settings.BiometricOnOpen = in.BiometricOnOpen
 	s.c.settings.Suggest = in.Suggest

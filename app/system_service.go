@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -198,6 +199,35 @@ func (s *SystemService) PickFile(title string) (string, error) {
 		return "", errNoDialog
 	}
 	return runtime.OpenFileDialog(s.ctx, runtime.OpenDialogOptions{Title: title, ShowHiddenFiles: true})
+}
+
+// imageTypes are the pictures a terminal background may be, by extension.
+var imageTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+
+const maxBackgroundImage = 20 << 20
+
+// ImageDataURL reads a picture on this computer (the terminal background) as a data: URL the page can draw.
+// Only image files of at most 20 MB are read.
+func (s *SystemService) ImageDataURL(path string) (string, error) {
+	mime, ok := imageTypes[strings.ToLower(filepath.Ext(path))]
+	if !ok {
+		return "", errors.New("choose a PNG, JPEG, GIF or WebP picture")
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", errors.New("not a file")
+	}
+	if st.Size() > maxBackgroundImage {
+		return "", errors.New("the picture is larger than 20 MB")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }
 
 func (s *SystemService) PickDirectory(title string) (string, error) {

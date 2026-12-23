@@ -1092,6 +1092,7 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       isFullscreen: async () => false,
       setMenuShortcuts: async s => { rec('system.setMenuShortcuts', s) },
       pickFile: async () => '/tmp/picked',
+      imageDataUrl: async () => 'data:image/png;base64,iVBORw==',
       pickDirectory: async () => '/tmp/dir',
       saveFile: async (_t, name) => '/tmp/' + name,
       saveText: async (_t, name, text) => { rec('system.saveText', name, text); return '/tmp/' + name },

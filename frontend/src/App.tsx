@@ -241,6 +241,14 @@ export default function App({initial}: {/** an app window opened for this place 
   useEffect(() => { const z = (settings.zoom || 100) / 100; document.documentElement.style.setProperty('zoom', String(z)); document.documentElement.style.setProperty('--ui-zoom', String(z)) }, [settings.zoom])
   useEffect(() => { setLanguageSetting(settings.language) }, [settings.language])
   useEffect(() => { document.documentElement.dataset.motion = settings.reduce_motion ? 'reduced' : 'full' }, [settings.reduce_motion])
+  // the terminal background is a file on this computer: read it once per path, as a data: URL the page can draw
+  const [termBg, setTermBg] = useState('')
+  useEffect(() => {
+    if (!settings.terminal_bg) { setTermBg(''); return }
+    let live = true
+    be.system.imageDataUrl(settings.terminal_bg).then(u => { if (live) setTermBg(u) }, () => { if (live) setTermBg('') })
+    return () => { live = false }
+  }, [settings.terminal_bg])
   useEffect(() => { document.documentElement.dataset.os = isMac() ? 'mac' : 'other' }, []) // the window buttons of macOS sit in a bar taller than the top bar: see base.css
 
   // a side panel belongs to the page it was opened on: leaving the home view closes it
@@ -751,6 +759,9 @@ export default function App({initial}: {/** an app window opened for this place 
           {dialog?.k === 'snippet' && <SnippetForm key={dialog.snippet?.id ?? 'new'} snippet={dialog.snippet} onClose={close} onSaved={() => { close(); void refreshData() }} />}
         </div>
         <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
+          background={termBg} backgroundOpacity={settings.terminal_bg_opacity}
+          onOpenAssistant={settings.assistant_mascot && !(sidebarOpen && sidebarTab === 'assistant') ? () => { setSidebarTab('assistant'); if (!sidebarOpen) toggleSidebar() } : undefined}
+          onHideMascot={() => { saveSettings({assistant_mascot: false}); toast.info(t('The assistant character is hidden. Settings → Terminal shows it again.')) }}
           renderSettings={() => vault && (
             <SettingsWindow page settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
               onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => void closeTab(SETTINGS_TAB_ID)} />

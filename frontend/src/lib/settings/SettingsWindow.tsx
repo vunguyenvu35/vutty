@@ -157,6 +157,8 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const [logFolder, setLogFolder] = useState('')
   const [scroll, setScroll] = useState(String(s.scrollback))
   const [zoomText, setZoomText] = useState(String(s.zoom))
+  const [bgOpacity, setBgOpacity] = useState(s.terminal_bg_opacity)
+  useEffect(() => { setBgOpacity(s.terminal_bg_opacity) }, [s.terminal_bg_opacity])
   useEffect(() => { setZoomText(String(s.zoom)) }, [s.zoom])
   const commitZoom = () => { const n = Math.round(Number(zoomText)); const v = Number.isFinite(n) && zoomText.trim() !== '' ? Math.max(80, Math.min(160, n)) : s.zoom; setZoomText(String(v)); if (v !== s.zoom) update({zoom: v}) }
   const [auto, setAuto] = useState(String(vault.auto_lock_minutes))
@@ -545,6 +547,37 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
                       <input aria-label={t('Scrollback lines')} className="control narrow" type="number" value={scroll}
                         onChange={e => setScroll(e.target.value)} onBlur={() => update({scrollback: Number(scroll)})}
                         onKeyDown={e => e.key === 'Enter' && update({scrollback: Number(scroll)})} />
+                    </div>
+                  </section>
+                  <section className="card-section">
+                    <h4>{t('Background and assistant')}</h4>
+                    <div className="setting-row">
+                      <div><b>{t('Background picture')}</b><div className="muted">{s.terminal_bg
+                        ? <span className="mono" style={{wordBreak: 'break-all'}} data-testid="term-bg-path">{s.terminal_bg}</span>
+                        : t('A picture on this computer, drawn faintly over every terminal (PNG, JPEG, GIF or WebP, up to 20 MB).')}</div></div>
+                      <div className="fixed-row">
+                        <button aria-label={t('Choose a background picture')} onClick={() => void be.system.pickFile(t('Choose a background picture')).then(async f => {
+                          if (!f) return
+                          await be.system.imageDataUrl(f) // refuses what is not a picture, before it is saved
+                          await update({terminal_bg: f})
+                        }).catch(e => toast.error(errMsg(e)))}>{t('Choose…')}</button>
+                        {s.terminal_bg && <button onClick={() => void update({terminal_bg: ''})}>{t('Remove')}</button>}
+                      </div>
+                    </div>
+                    {s.terminal_bg && (
+                      <div className="setting-row">
+                        <div><b>{t('Picture strength')}</b><div className="muted">{t('Keep it low so text stays easy to read.')}</div></div>
+                        <div className="fixed-row">
+                          <input type="range" aria-label={t('Picture strength')} min={5} max={60} step={1} value={bgOpacity}
+                            onChange={e => setBgOpacity(Number(e.target.value))} onPointerUp={() => update({terminal_bg_opacity: bgOpacity})}
+                            onKeyUp={() => update({terminal_bg_opacity: bgOpacity})} />
+                          <span className="muted" style={{minWidth: 36, textAlign: 'right'}}>{bgOpacity}%</span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="setting-row">
+                      <div><b>{t('Assistant character')}</b><div className="muted">{t('A small robot in the bottom-right corner of a terminal. Click it to open the AI assistant.')}</div></div>
+                      <Switch label={t('Assistant character')} checked={s.assistant_mascot} onChange={v => update({assistant_mascot: v})} />
                     </div>
                   </section>
                   <section className="card-section">

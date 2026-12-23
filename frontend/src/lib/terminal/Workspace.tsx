@@ -18,6 +18,7 @@ import type {Cluster, Group, Host, RedisConn, Settings} from '../types'
 import {resolveTerminalTheme} from './themes'
 import type {Appearance} from '../settings/appearance'
 import {useT} from '../i18n'
+import {AssistantMascot} from '../assistant/Mascot'
 
 interface Props {
   tabs: Tab[]
@@ -66,6 +67,13 @@ interface Props {
   onShowLogs?(): void
   /** what the Settings tab shows (the tab stays mounted while another one is in front, so its state is kept) */
   renderSettings?(): JSX.Element | null
+  /** the picture drawn faintly over the terminals (a data: URL), and how strongly, in percent */
+  background?: string
+  backgroundOpacity?: number
+  /** the assistant's robot in the corner of a terminal: clicking it opens the assistant */
+  onOpenAssistant?(): void
+  /** the robot's ×; without onOpenAssistant there is no robot */
+  onHideMascot?(): void
 }
 
 /** Recursive split-pane tree per tab. Every tab stays mounted so its sessions keep running. */
@@ -218,9 +226,14 @@ export function Workspace(p: Props) {
     }
   }
 
+  const front = p.tabs.find(x => x.id === p.activeTab)
+  const onTerminal = !!front && (!front.kind || front.kind === 'terminal') && !front.choose
   return (
     <div className="panes" style={{display: p.activeTab ? 'block' : 'none', background: termTheme.background}}>
       {items}
+      {onTerminal && p.background && <div className="term-bg" aria-hidden="true" data-testid="term-bg"
+        style={{backgroundImage: `url("${p.background}")`, opacity: (p.backgroundOpacity ?? 15) / 100}} />}
+      {onTerminal && p.onOpenAssistant && <AssistantMascot onOpen={p.onOpenAssistant} onHide={p.onHideMascot} />}
     </div>
   )
 }

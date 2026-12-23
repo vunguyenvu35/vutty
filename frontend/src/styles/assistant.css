@@ -249,3 +249,31 @@
 .side-file mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
 .side-files-bar button.on { background: var(--accent-soft); color: var(--accent); }
 .side-files-error { margin: 0; }
+
+/* ── Terminal background picture and the assistant's robot (both over the panes of a terminal tab) ── */
+.term-bg { position: absolute; inset: 0; z-index: 3; pointer-events: none; background-size: cover; background-position: center; background-repeat: no-repeat; }
+
+.mascot { position: absolute; right: 22px; bottom: 14px; z-index: 7; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.mascot > * { pointer-events: auto; }
+.mascot-bot { padding: 0; border: 0; background: none; cursor: pointer; opacity: .6; transition: opacity .2s, transform .2s; filter: drop-shadow(0 4px 10px #0006); }
+.mascot-bot:hover:not(:disabled), .mascot-bot:focus-visible { opacity: 1; transform: scale(1.08); background: none; border-color: transparent; }
+.mascot-bot svg { display: block; overflow: visible; }
+.mascot-body { animation: mascot-float 3.2s ease-in-out infinite; }
+.mascot-shadow { fill: #000; opacity: .28; transform-origin: 32px 72px; animation: mascot-shadow 3.2s ease-in-out infinite; }
+.mascot-eyes { transform-origin: 32px 27px; animation: mascot-blink 4.5s infinite; }
+.mascot-light { animation: mascot-glow 1.8s ease-in-out infinite; }
+.mascot-hand { transform-origin: 44px 54px; }
+.mascot-bot:hover .mascot-hand { animation: mascot-wave .5s ease-in-out 3; }
+.mascot-bubble { margin-bottom: 4px; padding: 5px 10px; border-radius: 10px 10px 2px 10px; background: var(--card); border: 1px solid var(--line); color: var(--text); font-size: 12px; white-space: nowrap; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; pointer-events: none !important; }
+.mascot:hover .mascot-bubble, .mascot:focus-within .mascot-bubble { opacity: 1; transform: none; }
+.mascot-hide { position: absolute; top: 26px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: var(--card); border: 1px solid var(--line); color: var(--muted); opacity: 0; transition: opacity .15s; }
+.mascot:hover .mascot-hide, .mascot-hide:focus-visible { opacity: 1; }
+.mascot-hide:hover { color: var(--text); }
+
+@keyframes mascot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes mascot-shadow { 0%, 100% { transform: scale(1); opacity: .28; } 50% { transform: scale(.8); opacity: .16; } }
+@keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes mascot-glow { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes mascot-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-35deg) translate(1px, -3px); } }

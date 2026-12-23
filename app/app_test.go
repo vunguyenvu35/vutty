@@ -238,3 +238,22 @@ func TestOldDataDirEnvironmentVariableStillWorks(t *testing.T) {
 		t.Fatalf("got %q %v", d, err)
 	}
 }
+
+func TestImageDataURL(t *testing.T) {
+	dir := t.TempDir()
+	png := filepath.Join(dir, "bg.PNG")
+	os.WriteFile(png, []byte{0x89, 'P', 'N', 'G'}, 0o600)
+	s := &SystemService{}
+	got, err := s.ImageDataURL(png)
+	if err != nil || got != "data:image/png;base64,iVBORw==" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	txt := filepath.Join(dir, "notes.txt")
+	os.WriteFile(txt, []byte("x"), 0o600)
+	if _, err := s.ImageDataURL(txt); err == nil {
+		t.Fatal("a text file must be refused")
+	}
+	if _, err := s.ImageDataURL(dir + ".png"); err == nil {
+		t.Fatal("a missing file must fail")
+	}
+}

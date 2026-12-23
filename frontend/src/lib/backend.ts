@@ -474,6 +474,8 @@ export interface Backend {
   }
   system: {
     pickFile(title: string): Promise<string>
+    /** a picture on this computer as a data: URL (the terminal background) */
+    imageDataUrl(path: string): Promise<string>
     pickDirectory(title: string): Promise<string>
     saveFile(title: string, name: string): Promise<string>
     /** asks where to save, then writes the text there: the path, or '' when it was cancelled */
@@ -897,6 +899,7 @@ export function wailsBackend(): Backend {
     system: {
       setMenuShortcuts: s => call('app', 'SystemService', 'SetMenuShortcuts', s),
       pickFile: t => call('app', 'SystemService', 'PickFile', t),
+      imageDataUrl: p => call('app', 'SystemService', 'ImageDataURL', p),
       pickDirectory: t => call('app', 'SystemService', 'PickDirectory', t),
       saveFile: (t, n) => call('app', 'SystemService', 'SaveFile', t, n),
       saveText: (t, n, x) => call('app', 'SystemService', 'SaveText', t, n, x),

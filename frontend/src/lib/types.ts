@@ -145,6 +145,12 @@ export interface Settings {
   /** the groups of preferences that travel with the sync bundle (backend ids: appearance, terminal, language, shortcuts, behaviour, account) */
   sync_what: string[]
   reduce_motion: boolean
+  /** a picture drawn faintly over every terminal: its path on this computer, '' for none */
+  terminal_bg: string
+  /** how strongly the picture shows, 5..60 percent */
+  terminal_bg_opacity: number
+  /** the assistant's robot in the bottom-right corner of a terminal */
+  assistant_mascot: boolean
   /** look for a newer release when the app opens (at most once a day) */
   auto_update_check: boolean
   account_name: string

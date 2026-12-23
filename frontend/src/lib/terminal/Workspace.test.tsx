@@ -273,3 +273,33 @@ describe('popPane', () => {
     expect(Array.from(paneRects(col.root).panes.values()).map(r => [r.x, r.y, r.w, r.h])).toEqual([[0, 0, 50, 100], [50, 0, 50, 50], [50, 50, 50, 50]])
   })
 })
+
+describe('Workspace: background picture and the assistant robot', () => {
+  const term = {...newTab('h1', 'web'), id: 't1'}
+  const sftp = {...newTab('h1', 'files'), id: 't2', kind: 'sftp' as const}
+
+  it('draws the picture over a terminal, at the chosen strength, without catching the mouse', () => {
+    const {getByTestId} = render(<Workspace {...base} tabs={[term]} activeTab="t1" background="data:image/png;base64,AA" backgroundOpacity={30} />)
+    const bg = getByTestId('term-bg')
+    expect(bg.style.backgroundImage).toContain('data:image/png;base64,AA')
+    expect(bg.style.opacity).toBe('0.3')
+  })
+
+  it('shows the robot on a terminal; a click opens the assistant and its × hides it', () => {
+    const onOpen = vi.fn(), onHide = vi.fn()
+    const {getByRole} = render(<Workspace {...base} tabs={[term]} activeTab="t1" onOpenAssistant={onOpen} onHideMascot={onHide} />)
+    fireEvent.click(getByRole('button', {name: 'Open the AI assistant'}))
+    expect(onOpen).toHaveBeenCalledOnce()
+    fireEvent.click(getByRole('button', {name: 'Hide the assistant character'}))
+    expect(onHide).toHaveBeenCalledOnce()
+  })
+
+  it('shows neither on a tab that is not a terminal, nor the robot without onOpenAssistant', () => {
+    const {queryByTestId, rerender} = render(<Workspace {...base} tabs={[term, sftp]} activeTab="t2" background="data:x" onOpenAssistant={vi.fn()} />)
+    expect(queryByTestId('term-bg')).toBeNull()
+    expect(queryByTestId('assistant-mascot')).toBeNull()
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" background="data:x" />)
+    expect(queryByTestId('term-bg')).not.toBeNull()
+    expect(queryByTestId('assistant-mascot')).toBeNull()
+  })
+})
