@@ -44,12 +44,15 @@ function sortedChildren(n: TreeNode): TreeNode[] {
 }
 
 /** Keeps only the branches that match q (by name or full path), plus every ancestor needed to reach them, so a
- * search narrows the tree the way a file-explorer's filter does; counts stay the subtree's real, unfiltered count. */
-function pruneTree(node: TreeNode, q: string): TreeNode | null {
-  const selfMatch = node.path !== '' && node.name.toLowerCase().includes(q)
+ * search narrows the tree the way a file-explorer's filter does; counts stay the subtree's real, unfiltered count.
+ * A node matches by its full path only where the match reaches into its own segment: "fe:recruiter:x" matches the key
+ * x, not every node under fe, and "fe" alone still matches just the fe folder. */
+function pruneTree(node: TreeNode, q: string, parentPath = ''): TreeNode | null {
+  const path = node.path.toLowerCase()
+  const selfMatch = node.path !== '' && (node.name.toLowerCase().includes(q) || (path.includes(q) && !parentPath.toLowerCase().includes(q)))
   const kept: TreeNode[] = []
   for (const c of node.children.values()) {
-    const p = pruneTree(c, q)
+    const p = pruneTree(c, q, node.path)
     if (p) kept.push(p)
   }
   if (!selfMatch && kept.length === 0 && node.path !== '') return null
@@ -142,7 +145,9 @@ export function RedisKeyTree({rows, loading, truncated, selected, onSelectPrefix
         <span className="sp-tree-count">{root.count}</span>
       </div>
       {rows.length === 0 && loading && <div className="sp-note sp-tree-note">{t('Loading…')}</div>}
-      {q && sortedChildren(shown).length === 0 && <div className="sp-note sp-tree-note">{t('No prefix matches.')}</div>}
+      {q && sortedChildren(shown).length === 0 && <div className="sp-note sp-tree-note">
+        {truncated ? t('Not among the first {n} keys the tree holds: the search above the table looks through the whole database.', {n: rows.length}) : t('No prefix matches.')}
+      </div>}
       {sortedChildren(shown).map(c => (
         <Row key={c.path} node={c} depth={0} expanded={effectiveExpanded} onToggle={toggle} selected={selected} onSelectPrefix={onSelectPrefix} onOpenKey={onOpenKey} onContext={onContext} menuFor={menuFor} />
       ))}

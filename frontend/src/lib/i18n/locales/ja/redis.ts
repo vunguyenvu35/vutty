@@ -190,4 +190,5 @@ export default {
   "1 key loaded": "1 件のキーを読み込みました",
   "The only key holding “{text}” is loaded.": "「{text}」を含む唯一のキーを読み込みました。",
   "The only matching key is loaded.": "一致する唯一のキーを読み込みました。",
+  "Not among the first {n} keys the tree holds: the search above the table looks through the whole database.": "ツリーが読み込んだ最初の {n} 件には含まれていません。表の上の検索はデータベース全体を調べます。",
 }

@@ -190,4 +190,5 @@ export default {
   "1 key loaded": "已加载 1 个键",
   "The only key holding “{text}” is loaded.": "已加载唯一包含“{text}”的键。",
   "The only matching key is loaded.": "已加载唯一匹配的键。",
+  "Not among the first {n} keys the tree holds: the search above the table looks through the whole database.": "不在键树已加载的前 {n} 个键中:表格上方的搜索会查找整个数据库。",
 }

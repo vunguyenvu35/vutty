@@ -65,6 +65,32 @@ describe('the Redis key tree', () => {
     expect(screen.getByText('No prefix matches.')).toBeInTheDocument()
   })
 
+  it('finds a key from its whole name, colons and all, without opening every branch under the first match', async () => {
+    const key = 'fe:recruiter:seoMetavi:1fa449ea1ef85cc1d5bf9fc3789dfed3'
+    const rows: RedisKeyRow[] = [...ROWS, {key, type: 'string', ttl_sec: -1, size_bytes: 10}, {key: 'fe:seeker:x', type: 'string', ttl_sec: -1, size_bytes: 10}]
+    const {onOpenKey} = setup({rows})
+    await userEvent.type(screen.getByLabelText('Search the key tree'), key)
+    expect(screen.queryByText('No prefix matches.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTitle('Open the value of ' + key))
+    expect(onOpenKey).toHaveBeenCalledWith(key)
+    expect(screen.queryByTitle('Open the value of fe:seeker:x')).not.toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Search the key tree'))
+    await userEvent.type(screen.getByLabelText('Search the key tree'), 'seoMetavi:1fa4')
+    expect(screen.getByTitle('Open the value of ' + key)).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Search the key tree'))
+    await userEvent.type(screen.getByLabelText('Search the key tree'), 'fe')
+    expect(screen.getByRole('button', {name: 'fe'})).toBeInTheDocument()
+    expect(screen.queryByTitle('Open the value of fe:seeker:x')).not.toBeInTheDocument()
+  })
+
+  it('points to the table search when a capped tree has no match', async () => {
+    setup({truncated: true})
+    await userEvent.type(screen.getByLabelText('Search the key tree'), 'zzz')
+    expect(screen.getByText(/the search above the table looks through the whole database/)).toBeInTheDocument()
+  })
+
   it('marks the selected prefix', () => {
     setup({selected: 'user'})
     expect(screen.getByRole('button', {name: /^user/}).closest('.sp-tree-row')).toHaveClass('on')

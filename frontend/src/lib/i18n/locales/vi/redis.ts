@@ -190,4 +190,5 @@ export default {
   "1 key loaded": "Đã tải 1 key",
   "The only key holding “{text}” is loaded.": "Đã tải key duy nhất chứa “{text}”.",
   "The only matching key is loaded.": "Đã tải key khớp duy nhất.",
+  "Not among the first {n} keys the tree holds: the search above the table looks through the whole database.": "Không nằm trong {n} key đầu tiên mà cây đã nạp: ô tìm phía trên bảng sẽ tìm trên toàn bộ database.",
 }
