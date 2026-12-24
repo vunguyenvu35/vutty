@@ -32,11 +32,13 @@ describe('AssistantMascot', () => {
   it('draws every character, and an unknown one as the robot', () => {
     for (const c of CHARACTERS) {
       const {container, unmount} = render(<MascotFigure character={c} mood="talking" />)
-      expect(container.querySelector(`svg[data-character=${c}] .mascot-talk`)).not.toBeNull()
+      expect(container.querySelector(`svg[data-character=${c}] :is(.mascot-talk, .mascot-talk-bars)`)).not.toBeNull()
       unmount()
     }
     expect(characterOf('dragon')).toBe('robot')
+    expect(characterOf('cat')).toBe('shiba')
+    expect(characterOf('owl')).toBe('panda')
     render(<AssistantMascot character="owl" onOpen={vi.fn()} />)
-    expect(document.querySelector('svg[data-character=owl]')).not.toBeNull()
+    expect(document.querySelector('svg[data-character=panda]')).not.toBeNull()
   })
 })

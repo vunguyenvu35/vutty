@@ -902,11 +902,11 @@ describe('SettingsWindow: background and assistant', () => {
     await waitFor(() => expect(be.state.settings.terminal_bg).toBe(''))
     const picker = screen.getByRole('radiogroup', {name: 'Character'})
     expect(within(picker).getByRole('radio', {name: 'Robot'})).toHaveAttribute('aria-checked', 'true')
-    await userEvent.click(within(picker).getByRole('radio', {name: 'Owl'}))
-    await waitFor(() => expect(be.state.settings.assistant_character).toBe('owl'))
+    await userEvent.click(within(picker).getByRole('radio', {name: 'Panda'}))
+    await waitFor(() => expect(be.state.settings.assistant_character).toBe('panda'))
     await userEvent.click(screen.getByRole('switch', {name: 'Assistant character'}))
     await waitFor(() => expect(be.state.settings.assistant_mascot).toBe(false))
-    expect(within(picker).getByRole('radio', {name: 'Cat'})).toBeDisabled()
+    expect(within(picker).getByRole('radio', {name: 'Shiba'})).toBeDisabled()
   })
 
   it('does not save a file that is not a picture', async () => {

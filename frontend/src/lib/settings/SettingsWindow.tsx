@@ -159,7 +159,7 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const [scroll, setScroll] = useState(String(s.scrollback))
   const [zoomText, setZoomText] = useState(String(s.zoom))
   const [bgOpacity, setBgOpacity] = useState(s.terminal_bg_opacity)
-  const characterName = (c: Character) => ({robot: t('Robot'), cat: t('Cat'), ghost: t('Ghost'), slime: t('Slime'), owl: t('Owl')})[c]
+  const characterName = (c: Character) => ({robot: t('Robot'), shiba: t('Shiba'), ghost: t('Ghost'), slime: t('Slime'), panda: t('Panda'), mecha: t('Mecha')})[c]
   useEffect(() => { setBgOpacity(s.terminal_bg_opacity) }, [s.terminal_bg_opacity])
   useEffect(() => { setZoomText(String(s.zoom)) }, [s.zoom])
   const commitZoom = () => { const n = Math.round(Number(zoomText)); const v = Number.isFinite(n) && zoomText.trim() !== '' ? Math.max(80, Math.min(160, n)) : s.zoom; setZoomText(String(v)); if (v !== s.zoom) update({zoom: v}) }
@@ -587,7 +587,7 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
                         {CHARACTERS.map(c => (
                           <button key={c} role="radio" aria-checked={characterOf(s.assistant_character) === c} disabled={!s.assistant_mascot}
                             onClick={() => update({assistant_character: c})}>
-                            <MascotFigure character={c} size={34} />
+                            <MascotFigure character={c} size={44} />
                             {characterName(c)}
                           </button>
                         ))}

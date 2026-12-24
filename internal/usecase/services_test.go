@@ -1409,13 +1409,17 @@ func TestSettingsTerminalBackgroundAndCharacter(t *testing.T) {
 		t.Fatalf("defaults: %+v", d)
 	}
 	in := goodSettings()
-	in.TerminalBackground, in.TerminalBackgroundOpacity, in.AssistantCharacter = "  /pics/bg.png ", 99, "owl"
+	in.TerminalBackground, in.TerminalBackgroundOpacity, in.AssistantCharacter = "  /pics/bg.png ", 99, "panda"
 	got, err := s.Save(in)
-	if err != nil || got.TerminalBackground != "/pics/bg.png" || got.TerminalBackgroundOpacity != 60 || got.AssistantCharacter != "owl" {
+	if err != nil || got.TerminalBackground != "/pics/bg.png" || got.TerminalBackgroundOpacity != 60 || got.AssistantCharacter != "panda" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	in.TerminalBackgroundOpacity, in.AssistantCharacter = 0, "dragon"
 	if got, _ = s.Save(in); got.TerminalBackgroundOpacity != 5 || got.AssistantCharacter != "robot" {
 		t.Fatalf("out of range values must be brought back: %+v", got)
+	}
+	in.AssistantCharacter = "cat" // replaced by the Shiba
+	if got, _ = s.Save(in); got.AssistantCharacter != "shiba" {
+		t.Fatalf("a replaced character must carry over: %+v", got)
 	}
 }

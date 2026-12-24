@@ -474,8 +474,9 @@ export default {
   "Character": "Nhân vật",
   "Its face shows what the assistant is doing: thinking, answering, waiting for your OK, done.": "Nét mặt cho biết trợ lý đang làm gì: suy nghĩ, trả lời, chờ bạn đồng ý, đã xong.",
   "Robot": "Robot",
-  "Cat": "Mèo",
   "Ghost": "Bóng ma",
   "Slime": "Slime",
-  "Owl": "Cú mèo",
+  "Shiba": "Chó Shiba",
+  "Panda": "Gấu trúc",
+  "Mecha": "Mecha",
 }

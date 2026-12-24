@@ -474,8 +474,9 @@ export default {
   "Character": "キャラクター",
   "Its face shows what the assistant is doing: thinking, answering, waiting for your OK, done.": "表情でアシスタントの状態がわかります：考え中、回答中、許可待ち、完了。",
   "Robot": "ロボット",
-  "Cat": "ネコ",
   "Ghost": "おばけ",
   "Slime": "スライム",
-  "Owl": "フクロウ",
+  "Shiba": "柴犬",
+  "Panda": "パンダ",
+  "Mecha": "メカ",
 }

@@ -474,8 +474,9 @@ export default {
   "Character": "角色",
   "Its face shows what the assistant is doing: thinking, answering, waiting for your OK, done.": "表情显示助手正在做什么：思考、回答、等待你的确认、完成。",
   "Robot": "机器人",
-  "Cat": "猫",
   "Ghost": "幽灵",
   "Slime": "史莱姆",
-  "Owl": "猫头鹰",
+  "Shiba": "柴犬",
+  "Panda": "熊猫",
+  "Mecha": "机甲",
 }

@@ -133,7 +133,10 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.settings.TerminalBackgroundOpacity = min(max(in.TerminalBackgroundOpacity, 5), 60)
 	s.c.settings.AssistantMascot = in.AssistantMascot
 	s.c.settings.AssistantCharacter = in.AssistantCharacter
-	if !slices.Contains(assistantCharacters, in.AssistantCharacter) {
+	if to, ok := renamedCharacters[in.AssistantCharacter]; ok {
+		s.c.settings.AssistantCharacter = to
+	}
+	if !slices.Contains(assistantCharacters, s.c.settings.AssistantCharacter) {
 		s.c.settings.AssistantCharacter = "robot"
 	}
 	s.c.settings.AutoUpdateCheck = in.AutoUpdateCheck
@@ -152,7 +155,10 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 }
 
 // assistantCharacters are the characters of the assistant in the corner of a terminal (frontend lib/assistant/Mascot.tsx)
-var assistantCharacters = []string{"robot", "cat", "ghost", "slime", "owl"}
+var assistantCharacters = []string{"robot", "shiba", "ghost", "slime", "panda", "mecha"}
+
+// renamedCharacters carries a character that was replaced over to the one that took its place
+var renamedCharacters = map[string]string{"cat": "shiba", "owl": "panda"}
 
 var themeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
