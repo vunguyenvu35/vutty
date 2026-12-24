@@ -286,7 +286,6 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
       // button on its chest; it greets with one arm up
       const MINT = mood === 'error' ? '#ff7a8a' : '#6ff7d0'
       const CORAL = '#ff8a6b'
-      const tube = (d: string) => <><path d={d} stroke={INK} strokeWidth="6" fill="none" strokeLinecap="round" /><path d={d} stroke="#eef1f8" strokeWidth="3.4" fill="none" strokeLinecap="round" /></>
       body = <>
         <defs>
           {grad('shell', '#ffffff', '#d5dcec')}
@@ -296,9 +295,9 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
         <path d="M33.5 61.5H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={url('shell')} {...ink} />
         <path d="M24 66.4H30.5V68Q30.5 71.6 27.25 71.6Q24 71.6 24 68Z" fill={CORAL} {...ink} />
         <path d="M33.5 66.4H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={CORAL} {...ink} />
-        {tube('M21.5 50.5Q15.5 53 14.6 58.6')}
-        <circle cx="14.4" cy="60.2" r="3" fill={url('shell')} {...ink} />
-        <path d="M14.9 55.8l-3.4 -0.8" stroke={CORAL} strokeWidth="2.2" strokeLinecap="round" />
+        {/* each arm is one plump mitten that grows out of the body and swells toward the hand */}
+        <path d="M22 49.4Q16.6 50 13.8 55Q11.6 59.2 13.6 61.4Q15.8 63.4 18.6 60.6Q20.6 58.4 22 55.8Z" fill={url('shell')} {...ink} />
+        {gloss('M16.4 53.4Q15.2 55 14.6 57', 1.5, 0.85)}
         <path d="M20.5 52.5Q20.5 46.5 26.5 46.5H37.5Q43.5 46.5 43.5 52.5V58Q43.5 64 37.5 64H26.5Q20.5 64 20.5 58Z" fill={url('shell')} {...ink} />
         {gloss('M23.6 52Q24.2 49.2 27 49', 1.8, 0.9)}
         <circle cx="32" cy="55.4" r="4.6" fill={CORAL} {...ink} strokeWidth="1.8" />
@@ -316,10 +315,8 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
           <path d="M36 14L27 42" strokeWidth="3.4" /><path d="M42 14L33 42" strokeWidth="1.4" />
         </g>
         <g className="mascot-hand">
-          {tube('M42.5 51Q51 49.5 55.4 42.6')}
-          <path d="M53 47l3.2 1.6" stroke={CORAL} strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M53.4 41.2Q53 37.2 56.2 36.6Q59.8 36.2 59.8 40Q60 43 56.8 43.6Q53.8 43.8 53.4 41.2Z" fill={url('shell')} {...ink} />
-          <path d="M53.6 40.4Q51.6 39.6 52 38" stroke={INK} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          <path d="M42.2 49.2Q47.4 48.6 50.6 45L53 41.4Q54.6 38.8 57.2 39.2Q60 40 59.4 43Q58.6 47.4 55 51.2Q50.6 55.6 42.2 55.6Z" fill={url('shell')} {...ink} />
+          {gloss('M54 42.4Q55 40.8 56.6 40.8', 1.5, 0.85)}
         </g>
         <Face f={{lx: 25.5, rx: 38.5, ey: 26.6, my: 33.4, eye: MINT, line: MINT, mouthIn: '#0d1622',
           blush: [[19.6, 32.4], [44.4, 32.4]], top: [50, 6], side: [58, 22]}} mood={mood} />
