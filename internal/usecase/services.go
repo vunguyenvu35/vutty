@@ -155,7 +155,7 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 }
 
 // assistantCharacters are the characters of the assistant in the corner of a terminal (frontend lib/assistant/Mascot.tsx)
-var assistantCharacters = []string{"robot", "shiba", "ghost", "slime", "panda", "mecha"}
+var assistantCharacters = []string{"robot", "screenbot", "shiba", "ghost", "slime", "panda", "mecha"}
 
 // renamedCharacters carries a character that was replaced over to the one that took its place
 var renamedCharacters = map[string]string{"cat": "shiba", "owl": "panda"}

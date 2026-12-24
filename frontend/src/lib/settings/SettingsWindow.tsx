@@ -159,7 +159,7 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const [scroll, setScroll] = useState(String(s.scrollback))
   const [zoomText, setZoomText] = useState(String(s.zoom))
   const [bgOpacity, setBgOpacity] = useState(s.terminal_bg_opacity)
-  const characterName = (c: Character) => ({robot: t('Robot'), shiba: t('Shiba'), ghost: t('Ghost'), slime: t('Slime'), panda: t('Panda'), mecha: t('Mecha')})[c]
+  const characterName = (c: Character) => ({robot: t('Robot'), screenbot: t('Screen bot'), shiba: t('Shiba'), ghost: t('Ghost'), slime: t('Slime'), panda: t('Panda'), mecha: t('Mecha')})[c]
   useEffect(() => { setBgOpacity(s.terminal_bg_opacity) }, [s.terminal_bg_opacity])
   useEffect(() => { setZoomText(String(s.zoom)) }, [s.zoom])
   const commitZoom = () => { const n = Math.round(Number(zoomText)); const v = Number.isFinite(n) && zoomText.trim() !== '' ? Math.max(80, Math.min(160, n)) : s.zoom; setZoomText(String(v)); if (v !== s.zoom) update({zoom: v}) }

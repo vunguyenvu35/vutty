@@ -479,4 +479,5 @@ export default {
   "Shiba": "Chó Shiba",
   "Panda": "Gấu trúc",
   "Mecha": "Mecha",
+  "Screen bot": "Robot màn hình",
 }

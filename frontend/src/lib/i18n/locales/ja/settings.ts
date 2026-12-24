@@ -479,4 +479,5 @@ export default {
   "Shiba": "柴犬",
   "Panda": "パンダ",
   "Mecha": "メカ",
+  "Screen bot": "モニターロボ",
 }

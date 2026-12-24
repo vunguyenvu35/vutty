@@ -4,7 +4,7 @@ import {IconClose} from '../ui/Icons'
 import {useMood, type Mood} from './mood'
 
 /** The characters the assistant can take (Settings → Terminal). The ids are saved, so they never change. */
-export const CHARACTERS = ['robot', 'shiba', 'ghost', 'slime', 'panda', 'mecha'] as const
+export const CHARACTERS = ['robot', 'screenbot', 'shiba', 'ghost', 'slime', 'panda', 'mecha'] as const
 export type Character = typeof CHARACTERS[number]
 
 /** ids that were replaced: a saved cat became the Shiba, a saved owl the panda */
@@ -222,48 +222,128 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
       </>
       break
     case 'mecha': {
-      // Vutty's own little mecha: a round helmet with a visor, round antennas, big shoulders and a jet pack
+      // Vutty's own mecha, drawn like a product illustration: few clean, symmetric forms, each cel-shaded (a lit face
+      // and a shadow face, light from the top left), a heavy outer line and fine panel lines, in three tones: pearl
+      // armour, violet trim and amber lights. Its marks are the terminal-cursor crest and the >_ plate on the chest.
       const err = mood === 'error'
-      const glow = err ? '#ff6b7a' : '#5ff5d2'
+      const light = err ? '#ff6b7a' : '#ffc94a'
+      const PEARL: [string, string] = ['#f8f6ff', '#c4bde8']
+      const VIOLET: [string, string] = ['#8f7dff', '#5944d4']
+      const DARK = err ? '#3a1222' : '#1f1947'
+      const panel = {stroke: '#7d72b8', strokeWidth: 1.1, fill: 'none', strokeLinecap: 'round', opacity: 0.8} as const
+      let n = 0
+      /** one cel-shaded form: the shadow tone, the lit tone shifted toward the light and clipped to the form, the outline */
+      const part = (d: string, [lit, shade]: [string, string], dx = -2.2, dy = -2.6) => {
+        const k = id('m' + n++)
+        return <g key={k}>
+          <clipPath id={k}><path d={d} /></clipPath>
+          <path d={d} fill={shade} />
+          <g clipPath={`url(#${k})`}><path d={d} fill={lit} transform={`translate(${dx} ${dy})`} /></g>
+          <path d={d} fill="none" {...ink} />
+        </g>
+      }
+      const mirror = (d: string) => d.replace(/([MLHQTCSAZVmlhqtcsazv])([^MLHQTCSAZVmlhqtcsazv]*)/g, (_, c: string, args: string) => {
+        const nums = args.trim().split(/[\s,]+/).filter(Boolean).map(Number)
+        if (c === 'H') return 'H' + nums.map(x => 64 - x).join(' ')
+        if (c === 'V' || c === 'Z' || c === 'z') return c + args
+        return c + nums.map((v, i) => (i % 2 === 0 ? 64 - v : v)).join(' ')
+      })
+      const fin = 'M17.5 48L5 36.5L4 39.5L6.2 50.4L12 52Z'
+      const boot = 'M21 64H31V69.6L32.4 73.6H19.6L21 69.6Z'
+      const toe = 'M20.6 70.6H31.4L32.4 73.6H19.6Z'
+      const pad = 'M5.5 40.5H20.5V51.5H8.4L5.5 48.4Z'
+      const stripe = 'M5.5 44H20.5V46.8H5.5Z'
+      const fore = 'M9.4 51.5H17.6V58.6H9.4Z'
+      const fist = 'M9.2 58.4H17.8V63.4Q17.8 65.4 15.8 65.4H11.2Q9.2 65.4 9.2 63.4Z'
+      const cheek = 'M12.4 31.5L18.4 33.6V45L14.2 42.4Z'
+      const ear = 'M12 23L2.4 19.6L1.4 21.4L4 27.6H12Z'
+      const helmet = 'M12 31L13.6 15Q14.4 9 20.4 8.6H43.6Q49.6 9 50.4 15L52 31L50.2 42.2L44.4 47.4H19.6L13.8 42.2Z'
+      const visor = 'M18 21.4H46L49.2 27.8L45.6 35.6H18.4L14.8 27.8Z'
+      const shield = 'M-3 47.6L5.6 43.6L14.2 47.6V62.6L5.6 68.4L-3 62.6Z'
+      body = <>
+        <defs><clipPath id={id('visor')}><path d={visor} /></clipPath></defs>
+        {part(fin, VIOLET)}{part(mirror(fin), VIOLET)}
+        <rect x="24" y="60" width="16" height="6" rx="1.6" fill="#3a3170" {...ink} strokeWidth="1.6" />
+        {part(boot, PEARL)}{part(mirror(boot), PEARL)}
+        {part(toe, VIOLET, -1.4, -1.4)}{part(mirror(toe), VIOLET, -1.4, -1.4)}
+        {part('M19.4 47H44.6L46.4 52.2L42.4 60.6H21.6L17.6 52.2Z', PEARL)}
+        <path d="M21.6 52.2H42.4M32 47v3.4" {...panel} />
+        {part('M21.6 60.2H42.4L40.8 64.2H23.2Z', VIOLET, -1.4, -1.4)}
+        <rect x="26.4" y="51.6" width="11.2" height="7" rx="1.8" fill={DARK} stroke={INK} strokeWidth="1.4" />
+        <path d="M28.8 53.4l2 1.7l-2 1.7M32.2 57h3.4" stroke={light} strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="22.6" cy="50" r="1" fill="#9a90cf" /><circle cx="41.4" cy="50" r="1" fill="#9a90cf" />
+        {part(fore, PEARL, -1.4, -1.6)}
+        {part(fist, ['#7a72a6', '#4c4570'], -1.2, -1.4)}
+        {part(pad, PEARL)}{part(stripe, VIOLET, -1, -1)}
+        {part(shield, VIOLET)}
+        <path d="M-0.6 49.2L5.6 46.4L11.8 49.2V61.4L5.6 65.6L-0.6 61.4Z" fill="none" stroke="#c2b9ff" strokeWidth="1.1" opacity=".8" />
+        <path d="M2.4 52.6l3 2.4l-3 2.4M6.6 60h4" stroke={light} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <g className="mascot-hand">
+          {part(mirror(fore), PEARL, -1.4, -1.6)}
+          {part(mirror(fist), ['#7a72a6', '#4c4570'], -1.2, -1.4)}
+          {part(mirror(pad), PEARL)}{part(mirror(stripe), VIOLET, -1, -1)}
+        </g>
+        {part(ear, VIOLET, -1.4, -1.6)}{part(mirror(ear), VIOLET, -1.4, -1.6)}
+        {err && <g className="mascot-spark" stroke="#ffd34d" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M0 15.8l-2 -2.4M-1.8 21.6h-3" /><path d="M64 15.8l2 -2.4M65.8 21.6h3" /><path d="M32 -7v-3M27.4 -5l-2 -2M36.6 -5l2 -2" />
+        </g>}
+        <rect className="mascot-cursor" x="29" y="-2.4" width="6" height="11.4" rx="1.2" fill={light} {...ink} strokeWidth="1.8" />
+        {part(helmet, PEARL, -2.8, -3)}
+        {part(cheek, VIOLET, -1.2, -1.4)}{part(mirror(cheek), VIOLET, -1.2, -1.4)}
+        {part('M16.4 17.6H47.6L46.6 20.8H17.4Z', VIOLET, -1, -1)}
+        <path d="M32 9.6V17.2M20 44.4H44M14.4 31.4L18.2 33" {...panel} />
+        <circle cx="16.4" cy="26" r="1.1" fill="#9a90cf" /><circle cx="47.6" cy="26" r="1.1" fill="#9a90cf" />
+        <path d={visor} fill={DARK} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+        {mood === 'thinking' && <g clipPath={url('visor')}><rect className="mascot-scan" x="13" y="20" width="6" height="16" fill={light} opacity=".28" /></g>}
+        <path d="M19.4 24.6l1.8 -1.8h5" stroke="#fff" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity=".32" />
+        <path d="M25.4 38H38.6L37.4 44H26.6Z" fill={DARK} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+        <Face f={{lx: 25.5, rx: 38.5, ey: 28.4, my: 40.2, eye: light, line: light, mouthIn: '#120e2c', waveMouth: true,
+          top: [51, -3], side: [57, 30]}} mood={mood} />
+      </>
+      break
+    }
+    case 'screenbot': {
+      // a friendly bot with a monitor for a head: white shell, warm coral trim, a mint face, one antenna and a power
+      // button on its chest; it greets with one arm up
+      const MINT = mood === 'error' ? '#ff7a8a' : '#6ff7d0'
+      const CORAL = '#ff8a6b'
+      const tube = (d: string) => <><path d={d} stroke={INK} strokeWidth="6" fill="none" strokeLinecap="round" /><path d={d} stroke="#eef1f8" strokeWidth="3.4" fill="none" strokeLinecap="round" /></>
       body = <>
         <defs>
-          {grad('armor', '#8a93a8', '#4c5366')}
-          <clipPath id={id('visor')}><rect x="13" y="20" width="38" height="15" rx="7.5" /></clipPath>
+          {grad('shell', '#ffffff', '#d5dcec')}
+          <clipPath id={id('screen')}><rect x="14" y="16" width="36" height="24" rx="6.5" /></clipPath>
         </defs>
-        <path className="mascot-flame" d="M20 64Q22.5 75 25 64Z" fill="#ffb547" {...ink} strokeWidth="1.4" />
-        <path className="mascot-flame" d="M39 64Q41.5 75 44 64Z" fill="#ffb547" {...ink} strokeWidth="1.4" />
-        <rect x="16" y="44" width="32" height="18" rx="6" fill="#3b4152" {...ink} />
-        <rect x="19.5" y="60" width="6" height="5" rx="1.6" fill="#2a2f3d" {...ink} strokeWidth="1.6" />
-        <rect x="38.5" y="60" width="6" height="5" rx="1.6" fill="#2a2f3d" {...ink} strokeWidth="1.6" />
-        <rect x="24" y="64" width="7" height="8" rx="2.6" fill={url('armor')} {...ink} />
-        <rect x="33" y="64" width="7" height="8" rx="2.6" fill={url('armor')} {...ink} />
-        <rect x="19" y="46" width="26" height="20" rx="8" fill={url('armor')} {...ink} />
-        <rect x="23" y="50" width="18" height="11" rx="3.5" fill="#1b2030" stroke={INK} strokeWidth="1.4" />
-        <path d="M26.4 53l3 2.5l-3 2.5M31.4 58.4h5.6" stroke={glow} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <ellipse cx="10" cy="61" rx="3.8" ry="4.6" fill={url('armor')} {...ink} />
-        <circle cx="11" cy="50" r="8" fill={url('armor')} {...ink} />
-        <circle cx="11" cy="50" r="2.4" fill="#f08a3c" stroke={INK} strokeWidth="1.2" />
-        <g className="mascot-hand">
-          <ellipse cx="54" cy="61" rx="3.8" ry="4.6" fill={url('armor')} {...ink} />
-          <circle cx="53" cy="50" r="8" fill={url('armor')} {...ink} />
-          <circle cx="53" cy="50" r="2.4" fill="#f08a3c" stroke={INK} strokeWidth="1.2" />
+        <path d="M24 61.5H30.5V68Q30.5 71.6 27.25 71.6Q24 71.6 24 68Z" fill={url('shell')} {...ink} />
+        <path d="M33.5 61.5H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={url('shell')} {...ink} />
+        <path d="M24 66.4H30.5V68Q30.5 71.6 27.25 71.6Q24 71.6 24 68Z" fill={CORAL} {...ink} />
+        <path d="M33.5 66.4H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={CORAL} {...ink} />
+        {tube('M21.5 50.5Q15.5 53 14.6 58.6')}
+        <circle cx="14.4" cy="60.2" r="3" fill={url('shell')} {...ink} />
+        <path d="M14.9 55.8l-3.4 -0.8" stroke={CORAL} strokeWidth="2.2" strokeLinecap="round" />
+        <path d="M20.5 52.5Q20.5 46.5 26.5 46.5H37.5Q43.5 46.5 43.5 52.5V58Q43.5 64 37.5 64H26.5Q20.5 64 20.5 58Z" fill={url('shell')} {...ink} />
+        {gloss('M23.6 52Q24.2 49.2 27 49', 1.8, 0.9)}
+        <circle cx="32" cy="55.4" r="4.6" fill={CORAL} {...ink} strokeWidth="1.8" />
+        <circle cx="32" cy="55.4" r="3" fill="#16202e" />
+        <path d="M32 53.3v1.9M30.5 54.1a2.1 2.1 0 1 0 3 0" stroke={MINT} strokeWidth="1.1" fill="none" strokeLinecap="round" />
+        <path d="M40 12L43.6 4.4" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
+        <path d="M40 12L43.6 4.4" stroke="#c9d1e4" strokeWidth="1.6" strokeLinecap="round" />
+        <circle className="mascot-light" cx="44.2" cy="3.4" r="3.2" fill={CORAL} {...ink} strokeWidth="1.8" />
+        <rect x="4.6" y="21" width="6" height="14" rx="3" fill={CORAL} {...ink} />
+        <rect x="53.4" y="21" width="6" height="14" rx="3" fill={CORAL} {...ink} />
+        <rect x="9" y="11" width="46" height="34" rx="11" fill={url('shell')} {...ink} />
+        {gloss('M13.4 20Q14 14.6 20 14', 2.2, 0.95)}
+        <rect x="14" y="16" width="36" height="24" rx="6.5" fill="#16202e" stroke={INK} strokeWidth="1.8" />
+        <g clipPath={url('screen')} opacity=".12" stroke="#fff" strokeLinecap="round">
+          <path d="M36 14L27 42" strokeWidth="3.4" /><path d="M42 14L33 42" strokeWidth="1.4" />
         </g>
-        <path d="M9 25L3.5 18.5M55 25L60.5 18.5" stroke={INK} strokeWidth="4" strokeLinecap="round" />
-        <path d="M9 25L3.5 18.5M55 25L60.5 18.5" stroke="#9aa3b8" strokeWidth="1.6" strokeLinecap="round" />
-        <circle className="mascot-light" cx="3.5" cy="18" r="3.2" fill={glow} {...ink} strokeWidth="1.6" />
-        <circle className="mascot-light" cx="60.5" cy="18" r="3.2" fill={glow} {...ink} strokeWidth="1.6" />
-        {err && <g className="mascot-spark" stroke="#ffd34d" strokeWidth="1.6" strokeLinecap="round">
-          <path d="M3.5 11.5v-3M-2 14l-2.4 -1.6M9 13.6l2 -2" /><path d="M60.5 11.5v-3M66 14l2.4 -1.6M55 13.6l-2 -2" />
-        </g>}
-        <rect x="9" y="8" width="46" height="40" rx="18" fill={url('armor')} {...ink} />
-        <rect x="28.5" y="4.5" width="7" height="8" rx="3.5" fill="#f08a3c" {...ink} strokeWidth="1.8" />
-        {gloss('M15 20Q16.5 13.5 24 11.5', 2.4, 0.7)}
-        <rect x="13" y="20" width="38" height="15" rx="7.5" fill={err ? '#3a1220' : '#0d2a33'} stroke={INK} strokeWidth="1.8" />
-        {mood === 'thinking' && <g clipPath={url('visor')}><rect className="mascot-scan" x="13" y="20" width="6" height="15" fill={glow} opacity=".3" /></g>}
-        <path d="M17 24q2 -2 6 -2" stroke="#fff" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity=".35" />
-        <rect x="23.5" y="37" width="17" height="8" rx="4" fill="#1b2030" stroke={INK} strokeWidth="1.4" />
-        <Face f={{lx: 25, rx: 39, ey: 27.5, my: 40, eye: glow, line: glow, mouthIn: '#0b1a20', waveMouth: true,
-          blush: [[16, 41], [48, 41]], top: [54, 0], side: [59, 30]}} mood={mood} />
+        <g className="mascot-hand">
+          {tube('M42.5 51Q51 49.5 55.4 42.6')}
+          <path d="M53 47l3.2 1.6" stroke={CORAL} strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M53.4 41.2Q53 37.2 56.2 36.6Q59.8 36.2 59.8 40Q60 43 56.8 43.6Q53.8 43.8 53.4 41.2Z" fill={url('shell')} {...ink} />
+          <path d="M53.6 40.4Q51.6 39.6 52 38" stroke={INK} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        </g>
+        <Face f={{lx: 25.5, rx: 38.5, ey: 26.6, my: 33.4, eye: MINT, line: MINT, mouthIn: '#0d1622',
+          blush: [[19.6, 32.4], [44.4, 32.4]], top: [50, 6], side: [58, 22]}} mood={mood} />
       </>
       break
     }
