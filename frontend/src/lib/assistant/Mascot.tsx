@@ -16,6 +16,15 @@ export const characterOf = (id: string): Character =>
 /** The ink of every outline: one colour and weight for all characters keeps them a set. */
 const INK = '#2b2240'
 const ink = {stroke: INK, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round'} as const
+/** mirrors an absolute-coordinate path across the figure's centre line, x = 32 */
+function mirrorX(d: string) {
+  return d.replace(/([MLHVQCZ])([^MLHVQCZ]*)/g, (_, c: string, args: string) => {
+    const n = args.trim() ? args.trim().split(/[\s,]+/).map(Number) : []
+    if (c === 'H') return 'H' + n.map(x => +(64 - x).toFixed(2)).join(' ')
+    if (c === 'V' || c === 'Z') return c + args.trim()
+    return c + n.map((v, k) => k % 2 ? v : +(64 - v).toFixed(2)).join(' ')
+  })
+}
 
 /** Where a character's face sits in its drawing (64 wide, the body roughly 6..72 high), and how it is coloured. */
 interface FaceSpot {
@@ -282,41 +291,54 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
       break
     }
     case 'screenbot': {
-      // a friendly bot with a monitor for a head: white shell, warm coral trim, a mint face, one antenna and a power
-      // button on its chest; it greets with one arm up
+      // a friendly bot with a monitor for a head that floats on a little thruster: white shell, warm coral trim, a mint
+      // face, one antenna and the Vutty mark as a badge on its chest; it greets with one arm up. Every shell piece is
+      // cel-shaded: a cool shadow tone with the lit face laid over it, shifted toward the light at the top left.
       const MINT = mood === 'error' ? '#ff7a8a' : '#6ff7d0'
       const CORAL = '#ff8a6b'
+      const SHELL: [string, string] = ['#ffffff', '#cbd3e6']
+      const TRIM: [string, string] = [CORAL, '#e0664a']
+      const cel = (n: string, d: string, [lit, shade]: [string, string], dx = -1.8, dy = -2.2, w = 2.2) => <>
+        <clipPath id={id(n)}><path d={d} /></clipPath>
+        <path d={d} fill={shade} />
+        <g clipPath={url(n)}><path d={d} fill={lit} transform={`translate(${dx} ${dy})`} /></g>
+        <path d={d} fill="none" {...ink} strokeWidth={w} />
+      </>
+      const head = 'M20 11H44Q55 11 55 22V34Q55 45 44 45H20Q9 45 9 34V22Q9 11 20 11Z'
+      const torso = 'M20 51Q20 46.4 25 46.4H39Q44 46.4 44 51L42.4 60.6Q41.4 65.6 36 65.6H28Q22.6 65.6 21.6 60.6Z'
+      // hands: small ovals floating beside the body, as on the robot
+      const hand = (cx: number, cy: number) => `M${cx} ${cy - 4.6}A3.8 4.6 0 1 1 ${cx} ${cy + 4.6}A3.8 4.6 0 1 1 ${cx} ${cy - 4.6}Z`
+      const earL = 'M7.6 21H10.6V35H7.6Q4.6 35 4.6 32V24Q4.6 21 7.6 21Z'
       body = <>
         <defs>
-          {grad('shell', '#ffffff', '#d5dcec')}
           <clipPath id={id('screen')}><rect x="14" y="16" width="36" height="24" rx="6.5" /></clipPath>
         </defs>
-        <path d="M24 61.5H30.5V68Q30.5 71.6 27.25 71.6Q24 71.6 24 68Z" fill={url('shell')} {...ink} />
-        <path d="M33.5 61.5H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={url('shell')} {...ink} />
-        <path d="M24 66.4H30.5V68Q30.5 71.6 27.25 71.6Q24 71.6 24 68Z" fill={CORAL} {...ink} />
-        <path d="M33.5 66.4H40V68Q40 71.6 36.75 71.6Q33.5 71.6 33.5 68Z" fill={CORAL} {...ink} />
-        {/* each arm is one plump mitten that grows out of the body and swells toward the hand */}
-        <path d="M22 49.4Q16.6 50 13.8 55Q11.6 59.2 13.6 61.4Q15.8 63.4 18.6 60.6Q20.6 58.4 22 55.8Z" fill={url('shell')} {...ink} />
-        {gloss('M16.4 53.4Q15.2 55 14.6 57', 1.5, 0.85)}
-        <path d="M20.5 52.5Q20.5 46.5 26.5 46.5H37.5Q43.5 46.5 43.5 52.5V58Q43.5 64 37.5 64H26.5Q20.5 64 20.5 58Z" fill={url('shell')} {...ink} />
-        {gloss('M23.6 52Q24.2 49.2 27 49', 1.8, 0.9)}
-        <circle cx="32" cy="55.4" r="4.6" fill={CORAL} {...ink} strokeWidth="1.8" />
-        <circle cx="32" cy="55.4" r="3" fill="#16202e" />
-        <path d="M32 53.3v1.9M30.5 54.1a2.1 2.1 0 1 0 3 0" stroke={MINT} strokeWidth="1.1" fill="none" strokeLinecap="round" />
+        <path className="mascot-flame" d="M28.4 66Q32 78 35.6 66Z" fill={CORAL} {...ink} strokeWidth="1.6" />
+        {cel('nozzle', 'M27.4 64H36.6L35.4 67.6H28.6Z', ['#7d879c', '#4d566b'], -0.8, -1, 1.6)}
+        {cel('torso', torso, SHELL)}
+        {gloss('M23.6 52Q24.2 49.2 27 49', 1.6, 0.9)}
+        {cel('arml', hand(15.4, 56.4), SHELL, -1.2, -1.4, 2)}
+        <g className="mascot-hand">{cel('armr', hand(48.6, 56.4), SHELL, -1.2, -1.4, 2)}</g>
+        {/* the Vutty mark: two chevrons and a cursor on a navy tile */}
+        <rect x="26.4" y="50.2" width="11.2" height="11.2" rx="2.8" fill="#0f1730" stroke={INK} strokeWidth="1.6" />
+        <g transform="translate(26.9 50.7) scale(0.0100)" fill="none" strokeWidth="110" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="262,332 442,512 262,692" stroke="#5B8CFF" />
+          <polyline points="452,332 632,512 452,692" stroke="#22D3EE" />
+          <rect x="666" y="646" width="150" height="92" rx="20" fill="#F2F5FF" stroke="none" />
+        </g>
         <path d="M40 12L43.6 4.4" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
         <path d="M40 12L43.6 4.4" stroke="#c9d1e4" strokeWidth="1.6" strokeLinecap="round" />
         <circle className="mascot-light" cx="44.2" cy="3.4" r="3.2" fill={CORAL} {...ink} strokeWidth="1.8" />
-        <rect x="4.6" y="21" width="6" height="14" rx="3" fill={CORAL} {...ink} />
-        <rect x="53.4" y="21" width="6" height="14" rx="3" fill={CORAL} {...ink} />
-        <rect x="9" y="11" width="46" height="34" rx="11" fill={url('shell')} {...ink} />
-        {gloss('M13.4 20Q14 14.6 20 14', 2.2, 0.95)}
+        {cel('earl', earL, TRIM, -1, -1.4, 2)}
+        {cel('earr', mirrorX(earL), TRIM, -1, -1.4, 2)}
+        <circle className="mascot-light" cx="6.4" cy="25" r=".9" fill={MINT} />
+        <circle className="mascot-light" cx="57.6" cy="25" r=".9" fill={MINT} />
+        {cel('head', head, SHELL, -2.2, -2.6)}
+        {gloss('M13.4 20Q14 14.6 20 14', 2, 0.95)}
+        <rect x="13.2" y="15.2" width="37.6" height="25.6" rx="7.2" fill="#e3e8f2" />
         <rect x="14" y="16" width="36" height="24" rx="6.5" fill="#16202e" stroke={INK} strokeWidth="1.8" />
         <g clipPath={url('screen')} opacity=".12" stroke="#fff" strokeLinecap="round">
           <path d="M36 14L27 42" strokeWidth="3.4" /><path d="M42 14L33 42" strokeWidth="1.4" />
-        </g>
-        <g className="mascot-hand">
-          <path d="M42.2 49.2Q47.4 48.6 50.6 45L53 41.4Q54.6 38.8 57.2 39.2Q60 40 59.4 43Q58.6 47.4 55 51.2Q50.6 55.6 42.2 55.6Z" fill={url('shell')} {...ink} />
-          {gloss('M54 42.4Q55 40.8 56.6 40.8', 1.5, 0.85)}
         </g>
         <Face f={{lx: 25.5, rx: 38.5, ey: 26.6, my: 33.4, eye: MINT, line: MINT, mouthIn: '#0d1622',
           blush: [[19.6, 32.4], [44.4, 32.4]], top: [50, 6], side: [58, 22]}} mood={mood} />
