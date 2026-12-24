@@ -4,7 +4,7 @@ import {IconClose} from '../ui/Icons'
 import {useMood, type Mood} from './mood'
 
 /** The characters the assistant can take (Settings → Terminal). The ids are saved, so they never change. */
-export const CHARACTERS = ['robot', 'screenbot', 'shiba', 'ghost', 'slime', 'mecha'] as const
+export const CHARACTERS = ['robot', 'screenbot', 'tin', 'rocket', 'crane', 'digger', 'shiba', 'ghost', 'slime', 'mecha'] as const
 export type Character = typeof CHARACTERS[number]
 
 /** ids that were replaced: a saved cat became the Shiba; the owl and the panda were dropped, so they become the robot */
@@ -343,6 +343,137 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
         <Face f={{lx: 25.5, rx: 38.5, ey: 26.6, my: 33.4, eye: MINT, line: MINT, mouthIn: '#0d1622',
           blush: [[19.6, 32.4], [44.4, 32.4]], top: [50, 6], side: [58, 22]}} mood={mood} />
       </>
+      break
+    }
+    case 'tin': {
+      // a boxy wind-up toy: a silver head with a screen and a speaker grille, a red body with a dial and two lamps, and
+      // sturdy arms ending in chunky claws
+      const err = mood === 'error'
+      const LAMP = err ? '#ff6b7a' : '#ffd34d'
+      const g = {stroke: INK, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round'} as const
+      const arm = 'M9.4 43.6H15.6Q17 43.6 17 45V55H8V45Q8 43.6 9.4 43.6Z'
+      const claw = 'M7 55H18V58.6L16.4 63.4H13.8L15 59.4H10L11.2 63.4H8.6L7 58.6Z'
+      const ear = 'M11.6 17H8.8Q7.4 17 7.4 18.4V25.6Q7.4 27 8.8 27H11.6Z'
+      const head = 'M19 7H45Q52 7 52 14V31Q52 38 45 38H19Q12 38 12 31V14Q12 7 19 7Z'
+      const limb = (k: string) => <>
+        <path d={k === 'l' ? arm : mirrorX(arm)} fill="#c9d1e4" />
+        <path d={k === 'l' ? 'M8 51H17V55H8Z' : mirrorX('M8 51H17V55H8Z')} fill="#9aa4bb" stroke="none" />
+        <path d={k === 'l' ? arm : mirrorX(arm)} fill="none" />
+        <path d={k === 'l' ? claw : mirrorX(claw)} fill="#646e84" />
+        <path d={k === 'l' ? 'M8.6 56.8H16.4' : mirrorX('M8.6 56.8H16.4')} stroke="#9aa4bb" strokeWidth="1.2" />
+      </>
+      body = <>
+        <g {...g}>
+          <rect x="20" y="66" width="10" height="9" rx="2.4" fill="#9aa4bb" /><rect x="34" y="66" width="10" height="9" rx="2.4" fill="#9aa4bb" />
+          {limb('l')}
+          <g className="mascot-hand">{limb('r')}</g>
+          <rect x="16" y="40" width="32" height="27" rx="5" fill="#e2483d" />
+          <path d="M48 52v10a5 5 0 0 1 -5 5h-22a5 5 0 0 1 -5 -5v-1h27a5 5 0 0 0 5 -5Z" fill="#b9332c" stroke="none" />
+          <rect x="16" y="40" width="32" height="27" rx="5" fill="none" />
+          <circle cx="25" cy="50" r="5" fill="#f5f0e1" /><path d="M25 50l2.6 -2.4" strokeWidth="1.4" />
+          <rect className="mascot-light" x="33" y="45.6" width="10" height="3" rx="1.2" fill={LAMP} strokeWidth="1.4" />
+          <rect x="33" y="51" width="10" height="3" rx="1.2" fill="#6ff7d0" strokeWidth="1.4" />
+          <path d="M20.6 60.4h22.8" strokeWidth="1.2" strokeDasharray="1.6 2.4" />
+          <path d="M32 7v-5" strokeWidth="2.4" /><circle className="mascot-light" cx="32" cy="0" r="2.6" fill="#e2483d" />
+          <path d={ear} fill="#e2483d" /><path d={mirrorX(ear)} fill="#e2483d" />
+          <path d={head} fill="#c9d1e4" />
+          <path d="M52 21v10q0 7 -7 7h-26q-7 0 -7 -7v-1q0 4 6 4h27q7 0 7 -7Z" fill="#9aa4bb" stroke="none" />
+          <path d={head} fill="none" />
+          <rect x="16" y="11" width="32" height="19" rx="4.4" fill="#16202e" />
+          <rect x="24" y="32.4" width="4" height="2" rx="1" fill="#646e84" strokeWidth="1" />
+          <rect x="30" y="32.4" width="4" height="2" rx="1" fill="#646e84" strokeWidth="1" />
+          <rect x="36" y="32.4" width="4" height="2" rx="1" fill="#646e84" strokeWidth="1" />
+        </g>
+        {gloss('M15.4 14Q16 10.4 19.4 10.2', 1.8, 0.85)}
+        <Face f={{lx: 24.6, rx: 39.4, ey: 18.6, my: 25, eye: LAMP, line: LAMP, mouthIn: '#0d1622',
+          top: [52, 2], side: [57, 14]}} mood={mood} />
+      </>
+      break
+    }
+    case 'rocket': {
+      // a little rocket: cream hull, orange nose and fins, its face in a round porthole, a flame below
+      const EYE = mood === 'error' ? '#ff7a8a' : '#7cf0ff'
+      const g = {stroke: INK, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round'} as const
+      const hull = 'M32 -2Q48 10 47 40Q46 56 41 64H23Q18 56 17 40Q16 10 32 -2Z'
+      body = <>
+        <g {...g}>
+          <g className="mascot-flame"><path d="M26 64q6 16 12 0Z" fill="#ffb547" /><path d="M28.6 64q3.4 8 6.8 0Z" fill="#fff2b8" stroke="none" /></g>
+          <path d="M19 46l-8 12q-1.4 3 1.6 3.2L20 60Z" fill="#ff7a59" />
+          <g className="mascot-hand"><path d="M45 46l8 12q1.4 3 -1.6 3.2L44 60Z" fill="#ff7a59" /></g>
+          <path d={hull} fill="#fff3e2" />
+          <path d="M38 6Q47 18 47 40Q46 56 41 64H33Q42 56 43 40Q43.6 20 38 6Z" fill="#f0dcc0" stroke="none" />
+          <path d={hull} fill="none" />
+          <path d="M32 -2Q40.4 4.4 43.4 13H20.6Q23.6 4.4 32 -2Z" fill="#ff7a59" />
+          <circle cx="32" cy="31" r="14.2" fill="#c9d1e4" />
+          <circle cx="32" cy="31" r="11.6" fill="#16202e" />
+          <circle cx="19.2" cy="31" r=".9" fill={INK} stroke="none" /><circle cx="44.8" cy="31" r=".9" fill={INK} stroke="none" />
+          <circle cx="32" cy="18.2" r=".9" fill={INK} stroke="none" /><circle cx="32" cy="43.8" r=".9" fill={INK} stroke="none" />
+          <path d="M22 51h20" strokeWidth="1.4" />
+          <path d="M26 55.6h4M34 55.6h4" stroke="#ff7a59" strokeWidth="2" />
+        </g>
+        {gloss('M19.8 22Q21 15 25.4 10.6', 2.2, 0.9)}
+        <Face f={{lx: 26.8, rx: 37.2, ey: 29.4, my: 35.6, eye: EYE, line: EYE, mouthIn: '#0d1622',
+          top: [48, -2], side: [50, 20]}} mood={mood} />
+      </>
+      break
+    }
+    case 'crane':
+    case 'digger': {
+      // construction bots: a cab on treads whose windshield is the face. The crane has a lattice boom over its head with
+      // a hook that swings when it waves; the digger has a jointed arm whose bucket lifts when it waves.
+      const crane = character === 'crane'
+      const EYE = mood === 'error' ? '#ff7a8a' : crane ? '#7cf0ff' : '#ffd34d'
+      const [CAB, CAB_SHADE] = crane ? ['#ffc94a', '#e8a52a'] : ['#ff8a3d', '#e2672a']
+      const g = {stroke: INK, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round'} as const
+      const treads = <>
+        <rect x="2" y="62" width="52" height="13" rx="6.5" fill="#3a4152" />
+        {[9, 20, 36, 47].map(x => <circle key={x} cx={x} cy="68.5" r="3.4" fill="#9aa4bb" />)}
+      </>
+      body = <g transform="translate(3.4 2.6) scale(0.9)">
+        <g {...g}>
+          {crane ? <>
+            <path d="M22 34L58 -6" strokeWidth="7.4" fill="none" /><path d="M22 34L58 -6" stroke="#ffc94a" strokeWidth="4.6" fill="none" />
+            <path d="M27 28.4l4 -0.2M31.4 23.6l4 -0.2M35.8 18.6l4 -0.2M40.2 13.8l4 -0.2M44.6 8.8l4 -0.2M49 3.8l4 -0.2" strokeWidth="1.2" />
+            <g className="mascot-hand" style={{transformOrigin: '58px -6px'}}>
+              <path d="M58 -6V26" strokeWidth="1.4" />
+              <path d="M58 26q0 4 -3 4q-3 0 -3 -3" fill="none" strokeWidth="2.6" />
+              <rect x="54.6" y="20" width="6.8" height="5" rx="1.4" fill="#646e84" />
+            </g>
+            <circle cx="58" cy="-6" r="2.6" fill="#646e84" />
+            {treads}
+            <rect x="6" y="28" width="44" height="35" rx="8" fill={CAB} />
+            <path d="M50 44v11a8 8 0 0 1 -8 8h-28a8 8 0 0 1 -8 -8v-2h36a8 8 0 0 0 8 -8Z" fill={CAB_SHADE} stroke="none" />
+            <rect x="6" y="28" width="44" height="35" rx="8" fill="none" />
+            <path d="M6 54h44" strokeWidth="1.4" />
+            <path d="M10 57.4l4 3.4M17 57.4l4 3.4M24 57.4l4 3.4M31 57.4l4 3.4M38 57.4l4 3.4M45 57.4l2.6 2.2" strokeWidth="1.8" />
+            <rect x="11" y="32" width="34" height="18" rx="5" fill="#16202e" />
+            <rect className="mascot-light" x="11" y="23" width="7" height="5" rx="1.6" fill="#ff8a6b" />
+          </> : <>
+            {treads}
+            <path d="M44 40L58 14" strokeWidth="8.4" fill="none" /><path d="M44 40L58 14" stroke="#ff8a3d" strokeWidth="5.6" fill="none" />
+            <path d="M49 33l7.4 -14" stroke="#c9d1e4" strokeWidth="1.6" />
+            <g className="mascot-hand" style={{transformOrigin: '58px 14px'}}>
+              <path d="M58 14L66 34" strokeWidth="7.4" fill="none" /><path d="M58 14L66 34" stroke="#ff8a3d" strokeWidth="4.6" fill="none" />
+              <path d="M60 32h12l-1.4 7.6q-0.6 3 -3.6 3h-4.4q-2.6 0 -2.6 -3Z" fill="#646e84" />
+              <path d="M62.4 42.6v2.6M66 42.6v2.6M69.6 42.6v2.6" strokeWidth="1.8" />
+              <circle cx="66" cy="34" r="2.2" fill="#9aa4bb" />
+            </g>
+            <circle cx="58" cy="14" r="3.2" fill="#646e84" />
+            <rect x="6" y="26" width="42" height="37" rx="8" fill={CAB} />
+            <path d="M48 44v11a8 8 0 0 1 -8 8h-26a8 8 0 0 1 -8 -8v-2h34a8 8 0 0 0 8 -8Z" fill={CAB_SHADE} stroke="none" />
+            <rect x="6" y="26" width="42" height="37" rx="8" fill="none" />
+            <rect x="11" y="31" width="32" height="19" rx="5" fill="#16202e" />
+            <rect x="13" y="54" width="28" height="4" rx="2" fill="#3a4152" strokeWidth="1.6" />
+            <path d="M17 54v4M21 54v4M25 54v4M29 54v4M33 54v4M37 54v4" stroke="#9aa4bb" strokeWidth="1" />
+            <rect x="12" y="17" width="5" height="10" rx="1.6" fill="#646e84" />
+            <circle className="mascot-light" cx="14.6" cy="13" r="2.2" fill="#c9d1e4" strokeWidth="1.4" />
+          </>}
+        </g>
+        {gloss(crane ? 'M14 34.6Q14.6 33 16.6 33' : 'M14 33.6Q14.6 32 16.6 32', 1.6, 0.6)}
+        <Face f={crane
+          ? {lx: 21, rx: 35, ey: 39.6, my: 45.2, eye: EYE, line: EYE, mouthIn: '#0d1622', top: [14, 14], side: [52, 34]}
+          : {lx: 21, rx: 33, ey: 39.2, my: 45, eye: EYE, line: EYE, mouthIn: '#0d1622', top: [36, 14], side: [50, 30]}} mood={mood} />
+      </g>
       break
     }
     default: // robot

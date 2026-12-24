@@ -479,4 +479,8 @@ export default {
   "Shiba": "柴犬",
   "Mecha": "メカ",
   "Screen bot": "モニターロボ",
+  "Tin toy": "ブリキのおもちゃ",
+  "Rocket": "ロケット",
+  "Crane": "クレーン車",
+  "Digger": "ショベルカー",
 }

@@ -479,4 +479,8 @@ export default {
   "Shiba": "Chó Shiba",
   "Mecha": "Mecha",
   "Screen bot": "Robot màn hình",
+  "Tin toy": "Đồ chơi thiếc",
+  "Rocket": "Tên lửa",
+  "Crane": "Xe cần cẩu",
+  "Digger": "Xe múc",
 }
