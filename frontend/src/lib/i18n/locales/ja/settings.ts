@@ -477,7 +477,6 @@ export default {
   "Ghost": "おばけ",
   "Slime": "スライム",
   "Shiba": "柴犬",
-  "Panda": "パンダ",
   "Mecha": "メカ",
   "Screen bot": "モニターロボ",
 }

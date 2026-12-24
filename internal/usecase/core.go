@@ -59,7 +59,7 @@ type Settings struct {
 	TerminalBackgroundOpacity int    `json:"terminal_bg_opacity"`
 	// AssistantMascot shows the assistant's little robot in the bottom-right corner of a terminal; a click opens the assistant (on by default)
 	AssistantMascot bool `json:"assistant_mascot"`
-	// AssistantCharacter is which character that is: robot (the default), screenbot, shiba, ghost, slime, panda or mecha
+	// AssistantCharacter is which character that is: robot (the default), screenbot, shiba, ghost, slime or mecha
 	AssistantCharacter string `json:"assistant_character"`
 	// AutoUpdateCheck: look for a newer release on GitHub when the app opens, at most once a day (on by default)
 	AutoUpdateCheck bool `json:"auto_update_check"`

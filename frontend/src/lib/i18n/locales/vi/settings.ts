@@ -477,7 +477,6 @@ export default {
   "Ghost": "Bóng ma",
   "Slime": "Slime",
   "Shiba": "Chó Shiba",
-  "Panda": "Gấu trúc",
   "Mecha": "Mecha",
   "Screen bot": "Robot màn hình",
 }

@@ -37,8 +37,9 @@ describe('AssistantMascot', () => {
     }
     expect(characterOf('dragon')).toBe('robot')
     expect(characterOf('cat')).toBe('shiba')
-    expect(characterOf('owl')).toBe('panda')
-    render(<AssistantMascot character="owl" onOpen={vi.fn()} />)
-    expect(document.querySelector('svg[data-character=panda]')).not.toBeNull()
+    expect(characterOf('owl')).toBe('robot')
+    expect(characterOf('panda')).toBe('robot')
+    render(<AssistantMascot character="mecha" onOpen={vi.fn()} />)
+    expect(document.querySelector('svg[data-character=mecha]')).not.toBeNull()
   })
 })

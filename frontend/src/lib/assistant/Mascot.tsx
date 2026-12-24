@@ -4,11 +4,11 @@ import {IconClose} from '../ui/Icons'
 import {useMood, type Mood} from './mood'
 
 /** The characters the assistant can take (Settings → Terminal). The ids are saved, so they never change. */
-export const CHARACTERS = ['robot', 'screenbot', 'shiba', 'ghost', 'slime', 'panda', 'mecha'] as const
+export const CHARACTERS = ['robot', 'screenbot', 'shiba', 'ghost', 'slime', 'mecha'] as const
 export type Character = typeof CHARACTERS[number]
 
-/** ids that were replaced: a saved cat became the Shiba, a saved owl the panda */
-const RENAMED: Record<string, Character> = {cat: 'shiba', owl: 'panda'}
+/** ids that were replaced: a saved cat became the Shiba; the owl and the panda were dropped, so they become the robot */
+const RENAMED: Record<string, Character> = {cat: 'shiba', owl: 'robot', panda: 'robot'}
 
 export const characterOf = (id: string): Character =>
   ((CHARACTERS as readonly string[]).includes(id) ? id as Character : RENAMED[id] ?? 'robot')
@@ -200,37 +200,16 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
           blush: [[15.5, 52], [48.5, 52]], top: [50, 14], side: [56, 31]}} mood={mood} />
       </>
       break
-    case 'panda':
-      body = <>
-        <defs>{grad('fur', '#ffffff', '#e4e8f3')}</defs>
-        <ellipse cx="25.5" cy="70" rx="4.6" ry="3.2" fill="#3a3346" {...ink} strokeWidth="1.8" />
-        <ellipse cx="38.5" cy="70" rx="4.6" ry="3.2" fill="#3a3346" {...ink} strokeWidth="1.8" />
-        <ellipse cx="32" cy="60" rx="13.5" ry="10.5" fill={url('fur')} {...ink} />
-        <ellipse cx="17.5" cy="58" rx="4.4" ry="6.2" transform="rotate(18 17.5 58)" fill="#3a3346" {...ink} />
-        <g className="mascot-hand"><ellipse cx="46.5" cy="58" rx="4.4" ry="6.2" transform="rotate(-18 46.5 58)" fill="#3a3346" {...ink} /></g>
-        <circle cx="13.5" cy="15" r="6.8" fill="#3a3346" {...ink} />
-        <circle cx="50.5" cy="15" r="6.8" fill="#3a3346" {...ink} />
-        <circle cx="13.8" cy="15.6" r="3.2" fill="#5b5168" />
-        <circle cx="50.2" cy="15.6" r="3.2" fill="#5b5168" />
-        <ellipse cx="32" cy="33" rx="24.5" ry="19.5" fill={url('fur')} {...ink} />
-        {gloss('M13.5 27Q15 19 22 15.8', 2.4, 0.9)}
-        <ellipse cx="22.5" cy="31" rx="6.4" ry="7.8" transform="rotate(28 22.5 31)" fill="#3a3346" />
-        <ellipse cx="41.5" cy="31" rx="6.4" ry="7.8" transform="rotate(-28 41.5 31)" fill="#3a3346" />
-        <path d="M29.6 37.4h4.8q.6 0 .2 .6l-2 2.2q-.6 .6 -1.2 0l-2 -2.2q-.4 -.6 .2 -.6Z" fill={INK} />
-        <Face f={{lx: 23, rx: 41, ey: 30.5, my: 42, eye: '#ffffff', pupil: INK, line: INK, mouthIn: '#7a2140', tongue: true, wMouth: true, brow: 10.6,
-          blush: [[13.5, 41], [50.5, 41]], top: [52, 6], side: [57, 22]}} mood={mood} />
-      </>
-      break
     case 'mecha': {
       // Vutty's own mecha, drawn like a product illustration: few clean, symmetric forms, each cel-shaded (a lit face
-      // and a shadow face, light from the top left), a heavy outer line and fine panel lines, in three tones: pearl
-      // armour, violet trim and amber lights. Its marks are the terminal-cursor crest and the >_ plate on the chest.
+      // and a shadow face, light from the top left), a heavy outer line and fine panel lines, in three tones: white
+      // armour, graphite trim and cyan lights. Its marks are the terminal-cursor crest and the >_ plate on the chest.
       const err = mood === 'error'
-      const light = err ? '#ff6b7a' : '#ffc94a'
-      const PEARL: [string, string] = ['#f8f6ff', '#c4bde8']
-      const VIOLET: [string, string] = ['#8f7dff', '#5944d4']
-      const DARK = err ? '#3a1222' : '#1f1947'
-      const panel = {stroke: '#7d72b8', strokeWidth: 1.1, fill: 'none', strokeLinecap: 'round', opacity: 0.8} as const
+      const light = err ? '#ff6b7a' : '#4de8ff'
+      const PEARL: [string, string] = ['#ffffff', '#c3cbda']
+      const VIOLET: [string, string] = ['#56607a', '#2f3647']
+      const DARK = err ? '#3a1222' : '#0f1724'
+      const panel = {stroke: '#8a94aa', strokeWidth: 1.1, fill: 'none', strokeLinecap: 'round', opacity: 0.8} as const
       let n = 0
       /** one cel-shaded form: the shadow tone, the lit tone shifted toward the light and clipped to the form, the outline */
       const part = (d: string, [lit, shade]: [string, string], dx = -2.2, dy = -2.6) => {
@@ -263,7 +242,7 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
       body = <>
         <defs><clipPath id={id('visor')}><path d={visor} /></clipPath></defs>
         {part(fin, VIOLET)}{part(mirror(fin), VIOLET)}
-        <rect x="24" y="60" width="16" height="6" rx="1.6" fill="#3a3170" {...ink} strokeWidth="1.6" />
+        <rect x="24" y="60" width="16" height="6" rx="1.6" fill="#262c3a" {...ink} strokeWidth="1.6" />
         {part(boot, PEARL)}{part(mirror(boot), PEARL)}
         {part(toe, VIOLET, -1.4, -1.4)}{part(mirror(toe), VIOLET, -1.4, -1.4)}
         {part('M19.4 47H44.6L46.4 52.2L42.4 60.6H21.6L17.6 52.2Z', PEARL)}
@@ -271,16 +250,16 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
         {part('M21.6 60.2H42.4L40.8 64.2H23.2Z', VIOLET, -1.4, -1.4)}
         <rect x="26.4" y="51.6" width="11.2" height="7" rx="1.8" fill={DARK} stroke={INK} strokeWidth="1.4" />
         <path d="M28.8 53.4l2 1.7l-2 1.7M32.2 57h3.4" stroke={light} strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="22.6" cy="50" r="1" fill="#9a90cf" /><circle cx="41.4" cy="50" r="1" fill="#9a90cf" />
+        <circle cx="22.6" cy="50" r="1" fill="#9aa4bb" /><circle cx="41.4" cy="50" r="1" fill="#9aa4bb" />
         {part(fore, PEARL, -1.4, -1.6)}
-        {part(fist, ['#7a72a6', '#4c4570'], -1.2, -1.4)}
+        {part(fist, ['#7d879c', '#4d566b'], -1.2, -1.4)}
         {part(pad, PEARL)}{part(stripe, VIOLET, -1, -1)}
         {part(shield, VIOLET)}
-        <path d="M-0.6 49.2L5.6 46.4L11.8 49.2V61.4L5.6 65.6L-0.6 61.4Z" fill="none" stroke="#c2b9ff" strokeWidth="1.1" opacity=".8" />
+        <path d="M-0.6 49.2L5.6 46.4L11.8 49.2V61.4L5.6 65.6L-0.6 61.4Z" fill="none" stroke="#9aa4bb" strokeWidth="1.1" opacity=".8" />
         <path d="M2.4 52.6l3 2.4l-3 2.4M6.6 60h4" stroke={light} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <g className="mascot-hand">
           {part(mirror(fore), PEARL, -1.4, -1.6)}
-          {part(mirror(fist), ['#7a72a6', '#4c4570'], -1.2, -1.4)}
+          {part(mirror(fist), ['#7d879c', '#4d566b'], -1.2, -1.4)}
           {part(mirror(pad), PEARL)}{part(mirror(stripe), VIOLET, -1, -1)}
         </g>
         {part(ear, VIOLET, -1.4, -1.6)}{part(mirror(ear), VIOLET, -1.4, -1.6)}
@@ -292,12 +271,12 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
         {part(cheek, VIOLET, -1.2, -1.4)}{part(mirror(cheek), VIOLET, -1.2, -1.4)}
         {part('M16.4 17.6H47.6L46.6 20.8H17.4Z', VIOLET, -1, -1)}
         <path d="M32 9.6V17.2M20 44.4H44M14.4 31.4L18.2 33" {...panel} />
-        <circle cx="16.4" cy="26" r="1.1" fill="#9a90cf" /><circle cx="47.6" cy="26" r="1.1" fill="#9a90cf" />
+        <circle cx="16.4" cy="26" r="1.1" fill="#9aa4bb" /><circle cx="47.6" cy="26" r="1.1" fill="#9aa4bb" />
         <path d={visor} fill={DARK} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
         {mood === 'thinking' && <g clipPath={url('visor')}><rect className="mascot-scan" x="13" y="20" width="6" height="16" fill={light} opacity=".28" /></g>}
         <path d="M19.4 24.6l1.8 -1.8h5" stroke="#fff" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity=".32" />
         <path d="M25.4 38H38.6L37.4 44H26.6Z" fill={DARK} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
-        <Face f={{lx: 25.5, rx: 38.5, ey: 28.4, my: 40.2, eye: light, line: light, mouthIn: '#120e2c', waveMouth: true,
+        <Face f={{lx: 25.5, rx: 38.5, ey: 28.4, my: 40.2, eye: light, line: light, mouthIn: '#081018', waveMouth: true,
           top: [51, -3], side: [57, 30]}} mood={mood} />
       </>
       break
