@@ -5,6 +5,7 @@ import {useBackend} from '../backend'
 import {useToast} from '../ui/Toast'
 import {Select} from '../ui/Select'
 import {ModelPicker} from './ModelPicker'
+import {IconGear} from '../ui/Icons'
 import {errMsg} from '../util'
 import {useT, type TFn} from '../i18n'
 import {rich} from './rich'
@@ -263,22 +264,38 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
     try { setPreview(await be.assistant.preview(sid, 0, '', files.map(toAttachment))); setShowPreview(v => !v) } catch (e) { toast.error(errMsg(e)) }
   }
 
-  if (loadErr) return <div className="ai-empty"><div className="error" role="alert">{loadErr}</div><button onClick={() => void loadProviders()}>{t('Retry')}</button></div>
+  // before an AI tool is ready the question box is still there, greyed out, so it is clear where the question will go
+  // and so is the provider and model chip, in its usual place: it says no AI tool is ready and leads to Settings
+  const noToolChip = (checking: boolean) => (
+    <button type="button" className="ai-chip-picker" data-testid="ai-no-tool" disabled={checking} onClick={onOpenSettings}
+      title={checking ? t('Looking for AI tools on this computer…') : t('Choose an AI tool in Settings')}
+      aria-label={checking ? t('Looking for AI tools on this computer…') : t('No AI tool. Choose one in Settings')}>
+      <span className="ai-chip-picker-text">{checking ? t('Looking…') : t('No AI tool')}</span>
+      {!checking && <IconGear size={13} />}
+    </button>
+  )
+  const notReady = (body: JSX.Element, why: string, checking = false) => (
+    <div className="ai-panel" data-testid="ai-not-ready">
+      <div className="ai-msgs">{body}</div>
+      <Composer value="" onChange={() => {}} files={[]} onRemoveFile={() => {}} onAddFiles={() => {}} onSend={() => {}} onUseSelection={() => {}} onStop={() => {}}
+        busy={false} ready={false} images={false} waiting={why} leading={noToolChip(checking)} />
+    </div>
+  )
+  if (loadErr) return notReady(<div className="ai-empty"><div className="error" role="alert">{loadErr}</div><button onClick={() => void loadProviders()}>{t('Retry')}</button></div>, t('The assistant could not start'))
   if (providers.length > 0 && enabled.length === 0 && providers.some(p => p.status.state === '')) {
-    return <div className="ai-empty muted" data-testid="ai-checking" role="status">{t('Looking for AI tools on this computer…')}</div>
+    return notReady(<div className="ai-empty muted" data-testid="ai-checking" role="status">{t('Looking for AI tools on this computer…')}</div>, t('Getting the assistant ready…'), true)
   }
   if (providers.length > 0 && enabled.length === 0) {
     const waiting = providers.filter(p => p.status.state === 'needs_signin')
-    return (
+    return notReady(
       <div className="ai-empty" data-testid="ai-setup">
         <b>{t('AI assistant')}</b>
         <p className="muted">{t('Ask an AI about what is on this terminal. Vutty uses the AI command-line tool you already have, so no key is needed.')}</p>
         {waiting.length > 0 && <p className="muted">{t('Not signed in: {list}.', {list: waiting.map(p => p.status.hint ? `${p.name} ${t('(run {hint})', {hint: p.status.hint})}` : p.name).join(', ')})}</p>}
         <button className="primary" onClick={onOpenSettings}>{t('Enable a provider in Settings')}</button>
-      </div>
-    )
+      </div>, t('Enable an AI tool in Settings to ask here'))
   }
-  if (providers.length === 0) return <div className="ai-empty muted" data-testid="ai-setup">{t('No AI tools were found on this computer. Install Claude Code, Codex CLI or Gemini CLI, or add your own command in Settings.')}<button onClick={onOpenSettings}>{t('Open Settings')}</button></div>
+  if (providers.length === 0) return notReady(<div className="ai-empty muted" data-testid="ai-setup">{t('No AI tools were found on this computer. Install Claude Code, Codex CLI or Gemini CLI, or add your own command in Settings.')}<button onClick={onOpenSettings}>{t('Open Settings')}</button></div>, t('Install an AI tool to ask here'))
 
   const policyOptions = [{value: '', label: info?.production ? t('Default (off)') : t('Default (on)')}, {value: 'off', label: t('Off')}, {value: 'ask', label: t('Ask first, in the chat')}, {value: 'on', label: t('On')}]
 

@@ -331,3 +331,24 @@
 .mascot-picker button[aria-checked=true] { border-color: var(--accent); background: var(--accent-soft); }
 .mascot-picker button:disabled { opacity: .45; }
 .mascot-picker svg * { animation: none !important; }
+
+/* ---- the chat with the assistant: a speech bubble coming out of the robot in the corner of the terminal ---- */
+.ai-chat { position: absolute; right: 14px; bottom: 14px; z-index: 8; width: min(400px, calc(100% - 28px)); height: min(600px, calc(100% - 28px));
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow);
+  transform-origin: calc(100% - 39px) calc(100% + 40px); animation: ai-chat-in .18s ease-out; }
+/* above the robot, its tail pointing down at it (the robot is 62 px wide, 22 px from the right, about 73 px tall) */
+.ai-chat.with-robot { bottom: 98px; height: min(600px, calc(100% - 112px)); border-bottom-right-radius: 6px; }
+.ai-chat.with-robot::after { content: ''; position: absolute; right: 32px; bottom: -8px; width: 14px; height: 14px; background: var(--card);
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); border-bottom-right-radius: 3px; }
+.ai-chat-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
+.ai-chat-head svg { flex: none; }
+.ai-chat-head strong { flex: 1; font-size: 13px; }
+.ai-chat-close { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+.ai-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px 12px; overflow-y: auto; }
+/* while the chat is open the robot talks in it: no little bubble over its head, and it stays fully visible */
+.mascot.open .mascot-bubble { display: none; }
+.mascot.open .mascot-bot { opacity: 1; }
+@keyframes ai-chat-in { from { opacity: 0; transform: scale(.92) translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ai-chat { animation: none; } }
+/* one × only while the chat is open: the chat's own; hiding the character is for when the chat is closed */
+.mascot.open .mascot-hide { display: none; }

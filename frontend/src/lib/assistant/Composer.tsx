@@ -19,6 +19,8 @@ interface Props {
   images: boolean
   /** what goes in the bar under the box before the buttons (the provider and model chip) */
   leading?: ReactNode
+  /** why the box cannot take a question yet, shown in it instead of the usual hint */
+  waiting?: string
 }
 
 /** What a file waiting to go with the question looks like: a thumbnail for a picture, an icon for a text file. */
@@ -64,7 +66,7 @@ export function Composer(p: Props) {
     <div className="ai-composer" data-testid="ai-composer">
       {p.files.length > 0 && <div className="ai-chips" aria-label={t('Attached files')}>{p.files.map(f => <FileChip key={f.id} file={f} onRemove={() => p.onRemoveFile(f.id)} />)}</div>}
       <textarea ref={area} aria-label={t('Ask the assistant')} rows={1} value={p.value} disabled={!p.ready} onChange={e => p.onChange(e.target.value)} onKeyDown={onKey} onPaste={onPaste}
-        placeholder={p.ready ? t('Ask about this terminal, or drop a file or screenshot here…') : t('Waiting for the terminal…')} />
+        placeholder={p.waiting ?? (p.ready ? t('Ask about this terminal, or drop a file or screenshot here…') : t('Waiting for the terminal…'))} />
       <div className="ai-composer-bar">
         <input ref={picker} type="file" multiple hidden aria-label={t('Choose files')} accept={p.images ? undefined : 'text/*,.log,.conf,.cfg,.ini,.json,.yaml,.yml,.toml,.sh,.py,.js,.ts,.go,.md,.txt,.csv,.xml'}
           onChange={e => { p.onAddFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />

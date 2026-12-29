@@ -1,4 +1,4 @@
-import {createEvent, fireEvent, render} from '@testing-library/react'
+import {createEvent, fireEvent, render, within} from '@testing-library/react'
 import {host} from '../../test/fakeBackend'
 import {DEFAULT_SETTINGS} from '../settings/defaults'
 import {draggingPane, graftTab, hasPane, leaves, newTab, PANE_DRAG, paneRects, popPane, setDraggingPane, setDraggingTab, sideOf, splitPane, TAB_DRAG} from '../layout'
@@ -292,6 +292,24 @@ describe('Workspace: background picture and the assistant robot', () => {
     expect(onOpen).toHaveBeenCalledOnce()
     fireEvent.click(getByRole('button', {name: 'Hide the assistant character'}))
     expect(onHide).toHaveBeenCalledOnce()
+  })
+
+  it('opens the chat as a bubble above the robot; × and Escape close it, and it stays mounted while closed', () => {
+    const onClose = vi.fn()
+    const chat = <div><textarea aria-label="question" /></div>
+    const {getByRole, getByTestId, queryByTestId, rerender} = render(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen={false} onCloseAssistant={onClose} />)
+    expect(queryByTestId('assistant-chat')).toBeNull() // never opened: not drawn at all
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen onCloseAssistant={onClose} />)
+    const box = getByTestId('assistant-chat')
+    expect(box).toHaveClass('with-robot')
+    expect(getByRole('button', {name: 'Close the AI assistant', expanded: true})).toBeInTheDocument() // the robot
+    fireEvent.keyDown(getByRole('textbox', {name: 'question'}), {key: 'Escape'})
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(box).getByRole('button', {name: 'Close the AI assistant'}))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    // another kind of tab in front: hidden, but kept
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t2" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen onCloseAssistant={onClose} />)
+    expect(getByTestId('assistant-chat').style.display).toBe('none')
   })
 
   it('shows neither on a tab that is not a terminal, nor the robot without onOpenAssistant', () => {

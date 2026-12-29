@@ -28,7 +28,7 @@ import {DataPanel} from './lib/panels/DataPanel'
 import {SettingsWindow} from './lib/settings/SettingsWindow'
 import {useAppearance} from './lib/settings/appearance'
 import {CLOSE_HOST_TAB} from './lib/sftp/SftpBrowser'
-import {AI_NEXT_MODEL} from './lib/assistant/AssistantTab'
+import {AI_NEXT_MODEL, AssistantTab} from './lib/assistant/AssistantTab'
 import {SUGGEST_POPUP} from './lib/terminal/suggester'
 import {SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, SidebarTab, TerminalSidebar} from './lib/terminal/Sidebar'
 import {DEFAULT_SETTINGS} from './lib/settings/defaults'
@@ -99,12 +99,18 @@ export default function App({initial}: {/** an app window opened for this place 
   // the panel on the right of a terminal (hosts, snippets, history, themes): open or closed is remembered
   const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('vutty.sidebar') !== 'closed' } catch { return true } })
   const [sidebarTab, setSidebarTabState] = useState<SidebarTab>(() => {
-    try { const t = localStorage.getItem('vutty.sidebar.tab'); if (t === 'hosts' || t === 'snippets' || t === 'history' || t === 'files' || t === 'themes' || t === 'assistant') return t } catch { /* default */ }
+    try { const t = localStorage.getItem('vutty.sidebar.tab'); if (t === 'hosts' || t === 'snippets' || t === 'history' || t === 'files' || t === 'themes') return t } catch { /* default */ }
     return 'hosts'
   })
   const [sideWidth, setSideWidthState] = useState<number>(() => { try { const n = Number(localStorage.getItem('vutty.sidebar.width')); return n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEFAULT } catch { return SIDE_DEFAULT } })
   const setSideWidth = (w: number) => { setSideWidthState(w); try { localStorage.setItem('vutty.sidebar.width', String(w)) } catch { /* not remembered */ } }
   const setSidebarTab = (t: SidebarTab) => { setSidebarTabState(t); try { localStorage.setItem('vutty.sidebar.tab', t) } catch { /* not remembered */ } }
+  // the chat with the assistant: a speech bubble above the robot in the corner of the terminal
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const toggleAssistant = () => setAssistantOpen(o => !o)
+  const chatPane = useRef('')
+  // a page Settings should show when it opens (bumped so an open Settings tab moves to it too)
+  const [settingsJump, setSettingsJump] = useState<{cat: string; n: number} | undefined>(undefined)
   const toggleSidebar = () => setSidebarOpen(o => { try { localStorage.setItem('vutty.sidebar', o ? 'closed' : 'open') } catch { /* not remembered */ } return !o })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [fill, setFill] = useState<{snippet: Snippet; execute: boolean} | null>(null)
@@ -600,6 +606,8 @@ export default function App({initial}: {/** an app window opened for this place 
   const termActive = tabs.some(t => t.id === active) ? active : ''
   const onHome = active === 'home' || !termActive
   const activeTabObj = tabs.find(t => t.id === termActive)
+  // the pane the assistant's chat talks about: kept while another kind of tab is in front, so the chat stays mounted
+  if (activeTabObj && isTerminalTab(activeTabObj) && activeTabObj.activePane) chatPane.current = activeTabObj.activePane
   if (termActive && activeTabObj && isTerminalTab(activeTabObj) && lastTerm !== termActive) setLastTerm(termActive)
 
   const saveSettings = (patch: Partial<Settings>) => {
@@ -615,6 +623,7 @@ export default function App({initial}: {/** an app window opened for this place 
   // "Open in a tab" moves it into a tab of the window (VS Code's "open as editor"); while that tab exists the gear, the menu and the
   // key show the tab instead, and the key again goes back to the tab that was in front.
   const settingsTabOpen = tabs.some(x => x.id === SETTINGS_TAB_ID)
+  const openSettingsAt = (cat: string) => { setSettingsJump(j => ({cat, n: (j?.n ?? 0) + 1})); openSettings() }
   const openSettings = (toggle = false) => {
     if (!settingsTabOpen) return setSettingsOpen(o => (toggle ? !o : true))
     if (active === SETTINGS_TAB_ID) {
@@ -761,22 +770,24 @@ export default function App({initial}: {/** an app window opened for this place 
         <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
           background={termBg} backgroundOpacity={settings.terminal_bg_opacity}
           character={settings.assistant_character}
-          // it stays while the assistant is open: its face shows what the assistant is doing
-          onOpenAssistant={settings.assistant_mascot ? () => { setSidebarTab('assistant'); if (!sidebarOpen) toggleSidebar() } : undefined}
+          // it stays while the chat is open: its face shows what the assistant is doing
+          onOpenAssistant={settings.assistant_mascot ? toggleAssistant : undefined}
+          assistantOpen={assistantOpen} onCloseAssistant={() => setAssistantOpen(false)}
+          assistant={chatPane.current ? <AssistantTab paneId={chatPane.current} onOpenSettings={() => openSettingsAt('assistant')} /> : undefined}
           onHideMascot={() => { saveSettings({assistant_mascot: false}); toast.info(t('The assistant character is hidden. Settings → Terminal shows it again.')) }}
           renderSettings={() => vault && (
-            <SettingsWindow page settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
+            <SettingsWindow page jump={settingsJump} settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
               onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => void closeTab(SETTINGS_TAB_ID)} />
           )} />
         {sidebarOpen && !onHome && activeTabObj && isTerminalTab(activeTabObj) && (
           <TerminalSidebar tab={sidebarTab} onTab={setSidebarTab} hosts={hosts} groups={groups} tabs={tabs} activeTab={termActive} onSelectTab={id => setActive(id)} onCloseTab={closeTab} snippets={snippets} settings={settings} appearance={appearance}
             onInsert={insertIntoTerminal} onSnippet={runSnippet} onNewSnippet={() => { goHome('snippets'); setDialog({k: 'snippet'}) }} onConnect={connect} onSettings={saveSettings}
-            paneId={activeTabObj.activePane} hostId={leaves(activeTabObj.root).find(l => l.id === activeTabObj.activePane)?.hostId} onOpenSettings={() => openSettings()} width={sideWidth} onWidth={setSideWidth} />
+            paneId={activeTabObj.activePane} hostId={leaves(activeTabObj.root).find(l => l.id === activeTabObj.activePane)?.hostId} width={sideWidth} onWidth={setSideWidth} />
         )}
       </div>
 
       {settingsOpen && vault && (
-        <SettingsWindow settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
+        <SettingsWindow jump={settingsJump} settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
           onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => setSettingsOpen(false)} onOpenAsTab={settingsToTab} />
       )}
       {fill && (

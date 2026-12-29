@@ -135,6 +135,8 @@ interface Props {
   ready?: boolean
   /** true while the values shown are the ones remembered from last time: they show, but nothing is saved over the real ones yet */
   stale?: boolean
+  /** show this page: on opening, and again each time n changes (the assistant's "No AI tool" chip asks for its page) */
+  jump?: {cat: string; n: number}
 }
 
 /**
@@ -143,7 +145,7 @@ interface Props {
  * right. Esc, a click on the backdrop and the × close it; the button before Maximize moves it into a tab of the window.
  * Changes apply immediately.
  */
-export function SettingsWindow({settings: s, appearance, vault, onSettings, onVault, onChanged, onClose, page = false, onOpenAsTab, ready = true, stale = false}: Props) {
+export function SettingsWindow({settings: s, appearance, vault, onSettings, onVault, onChanged, onClose, page = false, onOpenAsTab, ready = true, stale = false, jump}: Props) {
   const be = useBackend()
   const toast = useToast()
   const confirm = useConfirm()
@@ -151,7 +153,9 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const tn = useTn()
   const CATS = cats(t)
   const LINKS = links(t)
-  const [cat, setCat] = useState<Cat>('general')
+  const isCat = (c?: string): c is Cat => !!c && cats(t).some(x => x.id === c)
+  const [cat, setCat] = useState<Cat>(() => (isCat(jump?.cat) ? jump!.cat as Cat : 'general'))
+  useEffect(() => { if (isCat(jump?.cat)) setCat(jump!.cat as Cat) }, [jump?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const catRef = useRef(cat)
   catRef.current = cat
   const [version, setVersion] = useState('')

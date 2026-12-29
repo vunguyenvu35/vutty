@@ -520,8 +520,10 @@ export function MascotFigure({character, mood = 'idle', size = 62}: {character: 
 interface Props {
   /** which character to draw (Settings → Terminal) */
   character?: string
-  /** the character was clicked: open the assistant */
+  /** the character was clicked: open (or close) the chat beside it */
   onOpen(): void
+  /** the chat beside it is open: the character then talks in it, so its own little bubble stays hidden */
+  open?: boolean
   /** the small × of the character: stop showing it (Settings → Terminal brings it back) */
   onHide?(): void
 }
@@ -540,11 +542,12 @@ export function AssistantMascot(p: Props) {
     asking: t('Waiting for your OK'), happy: t('Done!'), error: t('Something went wrong'),
   }
   return (
-    <div className={'mascot' + (mood !== 'idle' ? ' busy' : '')} data-testid="assistant-mascot" data-mood={mood}>
+    <div className={'mascot' + (mood !== 'idle' ? ' busy' : '') + (p.open ? ' open' : '')} data-testid="assistant-mascot" data-mood={mood}>
       <span className="mascot-bubble" aria-hidden={mood === 'idle'} role={mood === 'idle' ? undefined : 'status'}>
         {say[mood]}
       </span>
-      <button className="mascot-bot" aria-label={t('Open the AI assistant')} title={t('Open the AI assistant')} onClick={p.onOpen}>
+      <button className="mascot-bot" aria-label={p.open ? t('Close the AI assistant') : t('Open the AI assistant')} title={p.open ? t('Close the AI assistant') : t('Open the AI assistant')}
+        aria-expanded={!!p.open} onClick={p.onOpen}>
         <MascotFigure character={characterOf(p.character ?? 'robot')} mood={mood} />
       </button>
       {p.onHide && (
