@@ -11,9 +11,10 @@ import {biometricName, errMsg} from '../util'
 import {ThemePicker} from './ThemePicker'
 import {AnalyticsFacts} from '../panels/AnalyticsPrompt'
 import {resolveTerminalTheme} from '../terminal/themes'
-import {IconArrowUpRight, IconClose, IconCloud, IconEnterKey, IconFolder, IconGear, IconMaximizePane, IconMinimizePane, IconOpenInTab, IconShield, IconSparkle, IconTerminal, IconUser} from '../ui/Icons'
+import {IconArrowUpRight, IconClose, IconCloud, IconEnterKey, IconFolder, IconGear, IconMaximizePane, IconMinimizePane, IconOpenInTab, IconShield, IconSparkle, IconTag, IconTerminal, IconUser} from '../ui/Icons'
 import {formatBytes} from '../sftp/format'
 import {ShortcutsEditor} from './ShortcutsEditor'
+import {EnvironmentsSettings} from './EnvironmentsSettings'
 import {capture, formatCombo, matches} from '../shortcuts/shortcuts'
 import type {Appearance} from './appearance'
 import type {CursorStyle, Settings, ThemeMode, VaultStatus} from '../types'
@@ -88,9 +89,9 @@ const keychainName = (t: TFn) => {
   return /mac/i.test(p) ? t('the macOS Keychain') : /windows|win32|win64/i.test(p) ? t('Windows Credential Manager') : t('the system keychain')
 }
 
-type Cat = 'general' | 'account' | 'terminal' | 'security' | 'assistant' | 'sync' | 'shortcuts' | 'storage'
+type Cat = 'general' | 'account' | 'terminal' | 'security' | 'assistant' | 'sync' | 'shortcuts' | 'storage' | 'environments'
 interface CatInfo {id: Cat; label: string; icon: () => JSX.Element; desc: string; group: string}
-// the order is the order of the keys (Mod+1…8) and of Ctrl+Tab; the groups only draw the menu
+// the order is the order of the keys (Mod+1…9) and of Ctrl+Tab; the groups only draw the menu
 const cats = (t: TFn): CatInfo[] => [
   {id: 'general', label: t('General'), icon: () => <IconGear size={16} />, group: t('Preferences'), desc: t('How the interface looks and behaves.')},
   {id: 'account', label: t('Account'), icon: () => <IconUser size={16} />, group: t('Preferences'), desc: t('Your profile and ways to support Vutty.')},
@@ -100,6 +101,7 @@ const cats = (t: TFn): CatInfo[] => [
   {id: 'sync', label: t('Sync'), icon: () => <IconCloud size={16} />, group: t('Vault and integrations'), desc: t('Keep your encrypted hosts and keys in step across machines.')},
   {id: 'shortcuts', label: t('Shortcuts'), icon: () => <IconEnterKey size={16} />, group: t('Advanced'), desc: t('Change the keys that drive Vutty.')},
   {id: 'storage', label: t('Storage'), icon: () => <IconFolder size={16} />, group: t('Advanced'), desc: t('Clear what Vutty can rebuild, or start the settings over.')},
+  {id: 'environments', label: t('Environments'), icon: () => <IconTag size={16} />, group: t('Advanced'), desc: t('Rename or remove the environment names you made up.')},
 ]
 
 const FONTS = [
@@ -240,7 +242,7 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, page])
-  // Mod+1…8 jump to a category, Ctrl+Tab / Ctrl+Shift+Tab go to the next / previous one (not while a shortcut is being recorded)
+  // Mod+1…9 jump to a category, Ctrl+Tab / Ctrl+Shift+Tab go to the next / previous one (not while a shortcut is being recorded)
   useEffect(() => {
     if (page) return // in a tab, Ctrl+Tab and Mod+digits belong to the app
     const onKey = (e: KeyboardEvent) => {
@@ -711,6 +713,8 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
                   <Suspense fallback={<Loading />}><SyncPanel page vault={vault} onClose={() => {}} onChanged={onChanged} /></Suspense>
                 </>
               )}
+
+              {cat === 'environments' && <EnvironmentsSettings />}
 
               {cat === 'shortcuts' && <ShortcutsEditor overrides={s.shortcuts ?? {}} onChange={shortcuts => update({shortcuts})} />}
 

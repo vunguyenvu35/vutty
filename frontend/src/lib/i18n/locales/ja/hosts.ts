@@ -233,4 +233,12 @@ export default {
   'Hint:': 'ヒント:',
   'Show password hint': 'パスワードのヒントを表示',
   'Forgot password?': 'パスワードを忘れた場合',
+  "custom": "カスタム",
+  "Custom…": "カスタム…",
+  "type your own name, such as uat or qa": "uat や qa など独自の名前を入力",
+  "Custom environment": "カスタム環境",
+  "Environment name, such as uat or qa": "環境名（例: uat、qa）",
+  "Use up to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.": "英数字・ドット・ハイフン・アンダースコアで 32 文字以内、先頭は英数字にしてください。",
+  "This is saved as prod, with the production safeguards.": "prod として保存され、本番環境の保護が適用されます。",
+  "Only prod gets the production safeguards, such as the red marks and the extra confirmations.": "赤い表示や追加の確認などの本番環境の保護は prod にのみ適用されます。",
 } as Record<string, string>

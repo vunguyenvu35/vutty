@@ -1,6 +1,6 @@
 import {createContext, useContext} from 'react'
 import {t} from './i18n'
-import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession} from './types'
+import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession, EnvUsage} from './types'
 import type {ServerUsers, UserKey, DockerInspect, DockerObjects, DockerStat, ExecRun, ExecSpec, InventoryOptions, SSHLink, VaultHealth, 
   CacheReport, ConnectionTest, ExportReport, ForwardStatus, Group, Host, HostFilter, Identity, ImportReport, PortForward, Settings,
   ActivityEntry, KnownHost, OpenApp, QueueJob, QueueSpec, RemoteEntry, SftpInfo, SyncDiff, Snippet, SyncStatus, TransferResult, VaultStatus,
@@ -57,6 +57,10 @@ export interface Backend {
     setFtpPassword(hostId: string, password: string): Promise<void>
     /** starts the Remote Desktop client of this computer on a host that has RDP turned on */
     openRdp(hostId: string): Promise<void>
+    /** the custom environments in use, with what is in each */
+    environments(): Promise<EnvUsage[]>
+    /** moves every record in the custom environment `from` to `to` ('' removes the environment from them); how many changed */
+    renameEnv(from: string, to: string): Promise<number>
   }
   session: {
     open(hostId: string, cols: number, rows: number): Promise<string>
@@ -571,6 +575,8 @@ export function wailsBackend(): Backend {
       deleteHost: id => u('HostService', 'DeleteHost', id),
       setTelnetPassword: (id, pw) => u('HostService', 'SetTelnetPassword', id, pw),
       setFtpPassword: (id, pw) => u('HostService', 'SetFTPPassword', id, pw),
+      environments: async () => (await u<EnvUsage[]>('HostService', 'Environments')) ?? [],
+      renameEnv: (from, to) => u('HostService', 'RenameEnv', from, to),
       openRdp: id => u('HostService', 'OpenRDP', id),
     },
     session: {

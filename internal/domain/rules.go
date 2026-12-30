@@ -40,6 +40,31 @@ func IsLoopback(addr string) bool {
 // NormalizeHost validates a host and fills defaults (label, port, keepalive).
 // Hostname and username are checked for whitespace/control characters because they end up in
 // exported ssh config files, where a newline would inject extra directives.
+var envName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+// NormalizeEnv trims and lower-cases an environment name. Besides dev, staging and prod any short name the user picks
+// (uat, qa, prod-eu…) is allowed. The usual spellings of production become prod, so that a host typed as "production"
+// still gets the production safeguards.
+func NormalizeEnv(e *Env) error {
+	v := strings.ToLower(strings.TrimSpace(string(*e)))
+	switch v {
+	case "production", "prd", "live":
+		v = string(EnvProd)
+	case "development", "develop":
+		v = string(EnvDev)
+	case "stage", "stg":
+		v = string(EnvStaging)
+	}
+	if v != "" && (len(v) > 32 || !envName.MatchString(v)) {
+		return fmt.Errorf("invalid environment %q: use up to 32 letters, digits, dots, dashes or underscores", string(*e))
+	}
+	*e = Env(v)
+	return nil
+}
+
+// BuiltinEnv says whether e is one of the environments every install has (dev, staging, prod), as opposed to a name the user made up.
+func BuiltinEnv(e Env) bool { return e == EnvDev || e == EnvStaging || e == EnvProd }
+
 func NormalizeHost(h *Host) error {
 	if strings.TrimSpace(h.Hostname) == "" {
 		return errors.New("hostname is required")
@@ -56,10 +81,8 @@ func NormalizeHost(h *Host) error {
 	if h.Port < 1 || h.Port > 65535 {
 		return errors.New("port out of range")
 	}
-	switch h.Env {
-	case "", EnvDev, EnvStaging, EnvProd:
-	default:
-		return fmt.Errorf("invalid env %q", h.Env)
+	if err := NormalizeEnv(&h.Env); err != nil {
+		return err
 	}
 	if h.KeepaliveSec == 0 {
 		h.KeepaliveSec = 30
@@ -243,10 +266,8 @@ func NormalizeCluster(c *Cluster) error {
 	if len(c.Label) > 100 {
 		return errors.New("cluster name is too long")
 	}
-	switch c.Env {
-	case "", EnvProd, EnvStaging, EnvDev:
-	default:
-		return errors.New("unknown environment")
+	if err := NormalizeEnv(&c.Env); err != nil {
+		return err
 	}
 	return nil
 }
@@ -260,10 +281,8 @@ func NormalizeRedisConn(x *RedisConn) error {
 	if len(x.Label) > 100 {
 		return errors.New("that name is too long")
 	}
-	switch x.Env {
-	case "", EnvProd, EnvStaging, EnvDev:
-	default:
-		return errors.New("unknown environment")
+	if err := NormalizeEnv(&x.Env); err != nil {
+		return err
 	}
 	var addrs []string
 	for _, a := range strings.Split(x.Addresses, ",") {

@@ -666,3 +666,46 @@ func (s *Store) DeleteRedisConn(id string) error {
 	s.data.RedisConns[i].UpdatedAt = now
 	return s.flush()
 }
+
+// ---- Environments ----
+
+// RenameEnv moves every live host, cluster and Redis connection in the custom environment from to the environment to,
+// or takes the environment off them when to is "". Only a custom name can be renamed or removed: the built-in ones are
+// not a list the user keeps. Each changed record is touched so the change syncs; everything is written at once.
+func (s *Store) RenameEnv(from, to domain.Env) (int, error) {
+	if err := domain.NormalizeEnv(&from); err != nil {
+		return 0, err
+	}
+	if from == "" || domain.BuiltinEnv(from) {
+		return 0, fmt.Errorf("%q is not a custom environment", string(from))
+	}
+	if err := domain.NormalizeEnv(&to); err != nil {
+		return 0, err
+	}
+	if to == from {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	move := func(env *domain.Env, m *domain.Meta) {
+		if !m.Deleted() && *env == from {
+			*env = to
+			s.touch(m)
+			n++
+		}
+	}
+	for i := range s.data.Hosts {
+		move(&s.data.Hosts[i].Env, &s.data.Hosts[i].Meta)
+	}
+	for i := range s.data.Clusters {
+		move(&s.data.Clusters[i].Env, &s.data.Clusters[i].Meta)
+	}
+	for i := range s.data.RedisConns {
+		move(&s.data.RedisConns[i].Env, &s.data.RedisConns[i].Meta)
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.flush()
+}

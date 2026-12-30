@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"sort"
+
 	"vutty/internal/domain"
 )
 
@@ -85,4 +87,47 @@ func (s *HostService) SetFTPPassword(hostID, password string) error {
 		return nil
 	}
 	return vaultErr(s.c.Vault.PutSecret(ref, domain.SecretPassword, []byte(password)))
+}
+
+// EnvUsage is a custom environment and how many records of each kind are in it.
+type EnvUsage struct {
+	Name     string `json:"name"`
+	Hosts    int    `json:"hosts"`
+	Clusters int    `json:"clusters"`
+	Redis    int    `json:"redis"`
+}
+
+// Environments lists the custom environment names in use (dev, staging and prod are left out), sorted by name.
+func (s *HostService) Environments() []EnvUsage {
+	use := map[domain.Env]*EnvUsage{}
+	count := func(e domain.Env, field func(*EnvUsage) *int) {
+		if e == "" || domain.BuiltinEnv(e) {
+			return
+		}
+		if use[e] == nil {
+			use[e] = &EnvUsage{Name: string(e)}
+		}
+		*field(use[e])++
+	}
+	for _, x := range s.c.Store.ListHosts(domain.HostFilter{}) {
+		count(x.Env, func(u *EnvUsage) *int { return &u.Hosts })
+	}
+	for _, x := range s.c.Store.ListClusters() {
+		count(x.Env, func(u *EnvUsage) *int { return &u.Clusters })
+	}
+	for _, x := range s.c.Store.ListRedisConns() {
+		count(x.Env, func(u *EnvUsage) *int { return &u.Redis })
+	}
+	out := make([]EnvUsage, 0, len(use))
+	for _, u := range use {
+		out = append(out, *u)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// RenameEnv moves everything in the custom environment from to the environment to; "" takes the environment off them.
+// It returns how many records changed.
+func (s *HostService) RenameEnv(from, to string) (int, error) {
+	return s.c.Store.RenameEnv(domain.Env(from), domain.Env(to))
 }

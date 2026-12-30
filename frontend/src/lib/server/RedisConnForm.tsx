@@ -2,9 +2,10 @@ import {useState} from 'react'
 import {useBackend} from '../backend'
 import {useT} from '../i18n'
 import {Section, SidePanel} from '../ui/Modal'
+import {EnvPicker} from '../ui/EnvPicker'
 import {Select} from '../ui/Select'
 import {errMsg} from '../util'
-import {ENV_OPTIONS, GroupPicker} from './ClusterForm'
+import {GroupPicker} from './ClusterForm'
 import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 import type {Env, Group, RedisConn, RedisConnInput, RedisInfo} from '../types'
 
@@ -73,7 +74,7 @@ function RedisConnAddInner({groups, onClose, onSaved, onGroupCreated, onDiscardD
       {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} placeholder={t('Name')} autoFocus />
-        <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />
+        <EnvPicker value={env} onChange={setEnv} />
         <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
       </Section>
       <Section title={t('Connection')}>
@@ -126,7 +127,7 @@ function RedisConnEditInner({conn, groups, onClose, onSaved, onGroupCreated, onD
       {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
-        <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />
+        <EnvPicker value={env} onChange={setEnv} />
         <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
       </Section>
       <Section title={t('Connection')}>

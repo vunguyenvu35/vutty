@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,7 +17,7 @@ func TestNormalizeHostDefaultsAndRejects(t *testing.T) {
 		"space":     {Hostname: "a b"},
 		"user ctrl": {Hostname: "a", Username: "u\r"},
 		"port":      {Hostname: "a", Port: 70000},
-		"env":       {Hostname: "a", Env: "qa"},
+		"env":       {Hostname: "a", Env: "q a"},
 	} {
 		if err := NormalizeHost(&bad); err == nil {
 			t.Errorf("%s accepted", name)
@@ -100,12 +101,27 @@ func TestNormalizeSnippet(t *testing.T) {
 	}
 }
 
+func TestNormalizeEnvAllowsCustomNamesAndFoldsProductionSpellings(t *testing.T) {
+	for in, want := range map[Env]Env{"": "", " QA ": "qa", "prod-eu": "prod-eu", "uat_2": "uat_2", "Production": EnvProd, "PRD": EnvProd, "stage": EnvStaging, "development": EnvDev} {
+		e := in
+		if err := NormalizeEnv(&e); err != nil || e != want {
+			t.Errorf("%q: got %q %v, want %q", in, e, err, want)
+		}
+	}
+	for _, bad := range []Env{"q a", "-x", "a/b", "ünï", Env(strings.Repeat("a", 33))} {
+		e := bad
+		if NormalizeEnv(&e) == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
 func TestNormalizeCluster(t *testing.T) {
 	c := Cluster{Label: "  prod  ", Env: EnvProd}
 	if err := NormalizeCluster(&c); err != nil || c.Label != "prod" {
 		t.Fatalf("%+v %v", c, err)
 	}
-	for name, bad := range map[string]Cluster{"empty": {}, "long": {Label: string(make([]byte, 101))}, "env": {Label: "x", Env: "moon"}} {
+	for name, bad := range map[string]Cluster{"empty": {}, "long": {Label: string(make([]byte, 101))}, "env": {Label: "x", Env: "moon/base"}} {
 		if err := NormalizeCluster(&bad); err == nil {
 			t.Errorf("%s accepted", name)
 		}

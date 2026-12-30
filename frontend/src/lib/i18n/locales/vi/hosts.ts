@@ -233,4 +233,12 @@ export default {
   'Hint:': 'Gợi ý:',
   'Show password hint': 'Hiện gợi ý mật khẩu',
   'Forgot password?': 'Quên mật khẩu?',
+  "custom": "tuỳ chỉnh",
+  "Custom…": "Tuỳ chỉnh…",
+  "type your own name, such as uat or qa": "tự đặt tên, ví dụ uat hoặc qa",
+  "Custom environment": "Môi trường tuỳ chỉnh",
+  "Environment name, such as uat or qa": "Tên môi trường, ví dụ uat hoặc qa",
+  "Use up to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.": "Tối đa 32 ký tự gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới, bắt đầu bằng chữ hoặc số.",
+  "This is saved as prod, with the production safeguards.": "Sẽ được lưu là prod, kèm các biện pháp bảo vệ production.",
+  "Only prod gets the production safeguards, such as the red marks and the extra confirmations.": "Chỉ prod mới có các biện pháp bảo vệ production, như dấu đỏ và các bước xác nhận thêm.",
 } as Record<string, string>

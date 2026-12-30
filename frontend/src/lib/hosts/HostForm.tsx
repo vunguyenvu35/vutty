@@ -4,6 +4,7 @@ import {Field, SidePanel, Section} from '../ui/Modal'
 import {resolveTerminalTheme} from '../terminal/themes'
 import {ThemePicker} from '../terminal/ThemePicker'
 import {useAppearance} from '../settings/appearance'
+import {EnvPicker} from '../ui/EnvPicker'
 import {Select} from '../ui/Select'
 import {useBackend} from '../backend'
 import {errMsg, parseTags} from '../util'
@@ -241,8 +242,7 @@ function HostFormInner({host, isNew, groups, defaultGroupId, hosts, identities, 
             options={[{value: '', label: t('None')}, ...groups.map(g => ({value: g.id, label: g.name}))]} />
         </Field>
         <Field label={t('Environment (colour)')}>
-          <Select label={t('Environment')} value={f.env} onChange={v => setF(x => ({...x, env: v as typeof f.env}))}
-            options={[{value: '', label: t('None')}, {value: 'dev', label: 'dev', hint: t('development')}, {value: 'staging', label: 'staging', hint: t('pre-production')}, {value: 'prod', label: 'prod', hint: t('production: shown in red')}]} />
+          <EnvPicker hints noneLabel={t('None')} value={f.env} onChange={v => setF(x => ({...x, env: v}))} />
         </Field>
         <Field label={t('Tags')}><input aria-label={t('Tags')} value={f.tags} onChange={set('tags')} placeholder={t('Comma separated')} /></Field>
       </Section>

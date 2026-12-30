@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react'
+import {envClass, envRank} from '../util'
 import {useT} from '../i18n'
 import {IconDatabase, IconEdit, IconPlay, IconPlus, IconTrash} from '../ui/Icons'
 import {byName, ListToolbar, usePref, VIEWS, type SortOption} from '../ui/ListTools'
@@ -6,7 +7,6 @@ import type {Group, RedisConn} from '../types'
 
 type Sort = 'name' | 'name-desc' | 'env'
 const SORT_VALUES: Sort[] = ['name', 'name-desc', 'env']
-const ENV_RANK: Record<string, number> = {prod: 0, staging: 1, dev: 2, '': 3}
 
 interface Props {
   conns: RedisConn[]
@@ -32,7 +32,7 @@ export function RedisConnsPage(p: Props) {
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const list = p.conns.filter(c => !needle || (c.label + '\n' + c.addresses).toLowerCase().includes(needle))
-    return [...list].sort((a, b) => (sort === 'name-desc' ? byName(b.label, a.label) : sort === 'env' ? (ENV_RANK[a.env ?? ''] ?? 3) - (ENV_RANK[b.env ?? ''] ?? 3) || byName(a.label, b.label) : byName(a.label, b.label)))
+    return [...list].sort((a, b) => (sort === 'name-desc' ? byName(b.label, a.label) : sort === 'env' ? envRank(a.env) - envRank(b.env) || byName(a.label, b.label) : byName(a.label, b.label)))
   }, [p.conns, q, sort])
   const filtering = q.trim() !== ''
   return (
@@ -48,7 +48,7 @@ export function RedisConnsPage(p: Props) {
       <div className={'cards' + (view === 'list' ? ' as-list' : '')} role="list" aria-label={t('Redis connections')} data-view={view}>
         {shown.map(c => (
           <div key={c.id} className="card" role="listitem" onDoubleClick={() => p.onOpen(c)}>
-            <span className={'tile env-' + (c.env || 'none')} title={c.env || t('no environment')}><IconDatabase size={20} /></span>
+            <span className={'tile ' + envClass(c.env)} title={c.env || t('no environment')}><IconDatabase size={20} /></span>
             <div className="meta">
               <div className="label">{c.label}{c.env === 'prod' && <> <span className="sp-pill bad">PROD</span></>}</div>
               <div className="addr mono">{c.addresses}</div>

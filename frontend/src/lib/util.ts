@@ -31,7 +31,35 @@ export const ENV_COLORS: Record<string, string> = {
 }
 
 export function envColor(env?: Env): string {
-  return ENV_COLORS[env ?? ''] ?? ENV_COLORS['']
+  return ENV_COLORS[env ?? ''] ?? 'var(--env-custom)'
+}
+
+export const BUILTIN_ENVS = ['dev', 'staging', 'prod'] as const
+
+/** the CSS class that colours an environment: env-prod, env-staging, env-dev, env-custom for a name the user made up, env-none */
+export function envClass(env?: Env): string {
+  if (!env) return 'env-none'
+  return (BUILTIN_ENVS as readonly string[]).includes(env) ? 'env-' + env : 'env-custom'
+}
+
+/** sort order by environment: prod, staging, dev, the user's own names, then none */
+export function envRank(env?: Env): number {
+  return ({prod: 0, staging: 1, dev: 2} as Record<string, number>)[env ?? ''] ?? (env ? 3 : 4)
+}
+
+/** what the backend keeps for a typed environment name (domain.NormalizeEnv): lower case, production spellings folded to prod */
+export function normalizeEnv(v: string): string {
+  const s = v.trim().toLowerCase()
+  return ({production: 'prod', prd: 'prod', live: 'prod', development: 'dev', develop: 'dev', stage: 'staging', stg: 'staging'} as Record<string, string>)[s] ?? s
+}
+
+export const validEnvName = (v: string) => v === '' || (v.length <= 32 && /^[a-z0-9][a-z0-9._-]*$/.test(v))
+
+/** the custom environment names used by these records, sorted */
+export function customEnvs(...lists: {env?: Env}[][]): string[] {
+  const out = new Set<string>()
+  for (const l of lists) for (const x of l) if (x.env && !(BUILTIN_ENVS as readonly string[]).includes(x.env)) out.add(x.env)
+  return [...out].sort()
 }
 
 export function formatAddr(h: {hostname: string; port: number; username?: string}): string {

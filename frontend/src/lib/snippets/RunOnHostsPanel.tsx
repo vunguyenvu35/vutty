@@ -6,7 +6,7 @@ import {useToast} from '../ui/Toast'
 import {IconCheckCircle, IconClock, IconXCircle} from '../ui/Icons'
 import {OsIcon} from '../ui/OsIcon'
 import {useBackend} from '../backend'
-import {errMsg} from '../util'
+import {errMsg, envClass} from '../util'
 import {fillVariables, HOST_VARIABLES, parseVariables} from './variables'
 import type {ExecResult, ExecRun, Host, Snippet} from '../types'
 import {useT, useTn, type TFn} from '../i18n'
@@ -134,7 +134,7 @@ export function RunOnHostsPanel({hosts, snippets, snippet, onClose}: {hosts: Hos
             <OsIcon os={h.os} size={16} />
             <span className="xr-name">{h.label}</span>
             <small className="muted">{h.username ? h.username + '@' : ''}{h.hostname}</small>
-            {h.env && <i className={'env-pip-inline env-' + h.env} title={h.env}>{h.env}</i>}
+            {h.env && <i className={'env-pip-inline ' + envClass(h.env)} title={h.env}>{h.env}</i>}
           </label>
         ))}
         {shown.length === 0 && <div className="muted" style={{padding: 12}}>{hosts.length ? t('No host matches.') : t('No hosts yet.')}</div>}
@@ -165,7 +165,7 @@ export function RunOnHostsPanel({hosts, snippets, snippet, onClose}: {hosts: Hos
                   {r.state === 'ok' ? <IconCheckCircle size={16} /> : r.state === 'failed' ? <IconXCircle size={16} /> : r.state === 'running' ? <i className="xr-spin" /> : <IconClock size={16} />}
                 </span>
                 <span className="xr-name">{r.label}</span>
-                {r.env && <i className={'env-pip-inline env-' + r.env}>{r.env}</i>}
+                {r.env && <i className={'env-pip-inline ' + envClass(r.env)}>{r.env}</i>}
                 <span className="muted xr-meta">
                   {r.state === 'ok' ? t('exit 0 · {seconds}s', {seconds: (r.duration_ms / 1000).toFixed(1)}) : r.state === 'failed' ? (r.error || t('failed')) : r.state === 'canceled' ? t('cancelled') : stateName(r.state)}
                 </span>

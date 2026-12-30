@@ -417,6 +417,24 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       setTelnetPassword: async (i, pw) => { rec('hosts.setTelnetPassword', i, pw) },
       setFtpPassword: async (i, pw) => { rec('hosts.setFtpPassword', i, pw) },
       openRdp: async i => { rec('hosts.openRdp', i); if (state.server.failAction) throw new Error(state.server.failAction) },
+      environments: async () => {
+        const use = new Map<string, {name: string; hosts: number; clusters: number; redis: number}>()
+        const add = (env: string | undefined, k: 'hosts' | 'clusters' | 'redis') => {
+          if (!env || ['dev', 'staging', 'prod'].includes(env)) return
+          if (!use.has(env)) use.set(env, {name: env, hosts: 0, clusters: 0, redis: 0})
+          use.get(env)![k]++
+        }
+        state.hosts.forEach(x => add(x.env, 'hosts')); state.clusters.forEach(x => add(x.env, 'clusters'))
+        state.redisConns.forEach(x => add(x.env, 'redis'))
+        return [...use.values()].sort((a, b) => a.name.localeCompare(b.name))
+      },
+      renameEnv: async (from, to) => {
+        rec('hosts.renameEnv', from, to)
+        if (!from || ['dev', 'staging', 'prod'].includes(from)) throw new Error(`"${from}" is not a custom environment`)
+        let n = 0
+        for (const l of [state.hosts, state.clusters, state.redisConns] as {env?: string}[][]) for (const x of l) if (x.env === from) { x.env = to || undefined; n++ }
+        return n
+      },
     },
     session: {
       open: async (h, c, r) => { rec('session.open', h, c, r); return id('s') },

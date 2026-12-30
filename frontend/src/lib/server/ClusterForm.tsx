@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react'
 import {useBackend} from '../backend'
 import {useT} from '../i18n'
 import {Section, SidePanel} from '../ui/Modal'
+import {EnvPicker} from '../ui/EnvPicker'
 import {Select} from '../ui/Select'
 import {errMsg} from '../util'
 import {IconUpload} from '../ui/Icons'
@@ -157,8 +158,6 @@ function DefaultNamespace({value, onChange, fallback}: {value: string; onChange(
   )
 }
 
-export const ENV_OPTIONS = (t: ReturnType<typeof useT>) => [{value: '', label: t('No environment')}, {value: 'dev', label: 'dev'}, {value: 'staging', label: 'staging'}, {value: 'prod', label: t('prod (production)')}]
-
 /** Add a cluster from a kubeconfig, or (with `replace`) give a cluster a new kubeconfig. */
 type AddProps = {groups: Group[]; replace?: Cluster; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void}
 /** a draft of a new cluster: the path of the kubeconfig file, never its text (pasted text is not kept) */
@@ -220,7 +219,7 @@ function ClusterAddInner({groups, replace, onClose, onSaved, onGroupCreated, onD
       {!replace && preview && chosen && (
         <Section title={t('General')}>
           <input aria-label={t('Cluster name')} value={label} onChange={e => setLabel(e.target.value)} placeholder={chosen.cluster} />
-          <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />
+          <EnvPicker value={env} onChange={setEnv} />
           <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
           <DefaultNamespace value={namespace} onChange={setNamespace} fallback={chosen.namespace} />
         </Section>
@@ -269,7 +268,7 @@ function ClusterEditInner({cluster, groups, onClose, onSaved, onGroupCreated, on
       {d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Cluster name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
-        <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />
+        <EnvPicker value={env} onChange={setEnv} />
         <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
         <DefaultNamespace value={namespace} onChange={setNamespace} />
         {contexts.length > 1 && <Select label={t('Context')} value={context} onChange={setContext} options={contexts.map(c => ({value: c.name, label: c.name, hint: c.server}))} />}

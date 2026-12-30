@@ -54,7 +54,7 @@ func TestSaveHostValidation(t *testing.T) {
 	cases := map[string]domain.Host{
 		"no hostname":   {},
 		"bad port":      {Hostname: "x", Port: 70000},
-		"bad env":       {Hostname: "x", Env: "qa"},
+		"bad env":       {Hostname: "x", Env: "q a"},
 		"missing group": {Hostname: "x", GroupID: "nope"},
 		"missing ident": {Hostname: "x", IdentityID: "nope"},
 		"missing jump":  {Hostname: "x", JumpHostID: "nope"},
@@ -417,7 +417,7 @@ func TestClustersCRUDSortingAndTombstones(t *testing.T) {
 	if _, err := s.SaveCluster(a); err != nil || len(s.ListClusters()) != 2 {
 		t.Fatalf("update created a duplicate: %v", err)
 	}
-	for name, c := range map[string]domain.Cluster{"no name": {Label: " "}, "bad env": {Label: "x", Env: "moon"}} {
+	for name, c := range map[string]domain.Cluster{"no name": {Label: " "}, "bad env": {Label: "x", Env: "moon base"}} {
 		if _, err := s.SaveCluster(c); err == nil {
 			t.Errorf("%s: invalid cluster saved", name)
 		}

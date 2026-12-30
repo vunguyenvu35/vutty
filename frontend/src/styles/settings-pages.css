@@ -107,6 +107,7 @@
 .env-pip-inline.env-prod { background: #e5484d33; color: var(--env-prod); }
 .env-pip-inline.env-staging { background: #f0922b33; color: var(--env-staging); }
 .env-pip-inline.env-dev { background: #30a46c33; color: var(--env-dev); }
+.env-pip-inline.env-custom { background: #8e4ec633; color: var(--env-custom); }
 .xr-note { font-size: 12px; line-height: 1.45; }
 .xr-count { margin-right: auto; }
 .xr-summary { font-weight: 600; }
@@ -170,3 +171,8 @@ label:has(> input[type='checkbox']:not(:disabled)) { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .collapse-head .chev { transition: none; } }
 
 .win-page .card-section > .sync-sub { padding-top: 12px; padding-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border-top: 0; }
+
+.env-settings .env-actions { display: flex; gap: 6px; flex: none; }
+.env-settings .env-actions button { display: inline-flex; align-items: center; gap: 5px; }
+.env-settings .env-rename { flex: 1; min-width: 0; }
+.env-settings .env-rename input { width: 100%; max-width: 280px; }

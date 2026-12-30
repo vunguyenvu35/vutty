@@ -1,4 +1,8 @@
-export type Env = '' | 'dev' | 'staging' | 'prod'
+/** a custom environment and how many records of each kind are in it (HostService.Environments) */
+export interface EnvUsage {name: string; hosts: number; clusters: number; redis: number}
+
+/** '' (none), one of the three built-in names, or a short name the user typed (uat, qa, prod-eu…); only 'prod' gets the production safeguards */
+export type Env = '' | 'dev' | 'staging' | 'prod' | (string & {})
 export type AuthType = 'key' | 'password' | 'agent'
 export type ForwardType = 'local' | 'remote' | 'dynamic'
 

@@ -189,9 +189,9 @@ func defaultInt(v, d int) int {
 }
 
 func validEnv(s string) domain.Env {
-	switch domain.Env(s) {
-	case domain.EnvDev, domain.EnvStaging, domain.EnvProd:
-		return domain.Env(s)
+	e := domain.Env(s)
+	if domain.NormalizeEnv(&e) != nil {
+		return ""
 	}
-	return ""
+	return e
 }

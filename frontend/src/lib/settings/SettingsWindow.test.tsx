@@ -97,7 +97,7 @@ describe('SettingsWindow', () => {
   it('has categories on the left and theme, help links and version below them', async () => {
     setup()
     const nav = screen.getByRole('navigation', {name: 'Settings menu'})
-    expect(within(nav).getAllByRole('tab').map(t => t.querySelector('span')?.textContent)).toEqual(['General', 'Account', 'Terminal', 'Security', 'AI assistant', 'Sync', 'Shortcuts', 'Storage'])
+    expect(within(nav).getAllByRole('tab').map(t => t.querySelector('span')?.textContent)).toEqual(['General', 'Account', 'Terminal', 'Security', 'AI assistant', 'Sync', 'Shortcuts', 'Storage', 'Environments'])
     expect(within(nav).getByRole('combobox', {name: /^Theme,/})).toBeInTheDocument()
     for (const l of ['Documentation', 'Request a feature', 'Report a bug', 'Release notes', 'Support Vutty']) {
       expect(within(nav).getByRole('button', {name: new RegExp(l)})).toBeInTheDocument()
@@ -221,7 +221,7 @@ describe('SettingsWindow', () => {
     await waitFor(() => expect(be.state.settings.biometric_on_open).toBe(false))
   })
 
-  it('Ctrl+1…8 jump to a category and Ctrl+Tab goes round them, with the keys shown on the tabs', async () => {
+  it('Ctrl+1…9 jump to a category and Ctrl+Tab goes round them, with the keys shown on the tabs', async () => {
     setup()
     const key = (init: KeyboardEventInit) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, cancelable: true, ...init})) })
     const on = () => screen.getByRole('tab', {selected: true}).textContent
@@ -230,10 +230,12 @@ describe('SettingsWindow', () => {
     expect(on()).toMatch(/^Security/)
     key({key: '8', code: 'Digit8', ctrlKey: true})
     expect(on()).toMatch(/^Storage/)
+    key({key: '9', code: 'Digit9', ctrlKey: true})
+    expect(on()).toMatch(/^Environments/)
     key({key: 'Tab', code: 'Tab', ctrlKey: true}) // after the last one comes the first
     expect(on()).toMatch(/^General/)
     key({key: 'Tab', code: 'Tab', ctrlKey: true, shiftKey: true}) // and back
-    expect(on()).toMatch(/^Storage/)
+    expect(on()).toMatch(/^Environments/)
   })
 
   it('security: a password hint can be saved', async () => {

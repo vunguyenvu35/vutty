@@ -6,7 +6,7 @@ import {byName, SortMenu, usePref, type SortOption} from '../ui/ListTools'
 import {getRecent} from './recent'
 import {DragEvent, ReactNode, useEffect, useMemo, useState} from 'react'
 import type {Env, Group, Host} from '../types'
-import {formatAddr} from '../util'
+import {customEnvs, envClass, envRank, formatAddr} from '../util'
 import {IconChevron, IconDuplicate, IconEdit, IconForward, IconFolder, IconMore, IconPlay, IconSearch, IconServer, IconTerminal, IconTrash} from '../ui/Icons'
 import {CtxMenu, useCardMenu, type CtxMenuAction} from '../ui/CtxMenu'
 
@@ -90,7 +90,6 @@ function descendants(groups: Group[], id: string): Set<string> {
 
 type Sort = 'name' | 'name-desc' | 'recent' | 'env'
 const SORT_IDS: Sort[] = ['name', 'name-desc', 'recent', 'env']
-const ENV_RANK: Record<string, number> = {prod: 0, staging: 1, dev: 2, '': 3}
 
 /** Hosts page: find/connect bar, environment filter, group cards and host cards. */
 export function HostList(p: Props) {
@@ -106,6 +105,7 @@ export function HostList(p: Props) {
   const menu = useCardMenu<string>()
   useEffect(() => { if (p.resetKey) setGroupId('') }, [p.resetKey])
   const [tagFilter, setTagFilter] = useState<string[]>([])
+  const envChips = useMemo<Env[]>(() => [...ENVS, ...customEnvs(p.hosts)], [p.hosts])
   const allTags = useMemo(() => Array.from(new Set(p.hosts.flatMap(h => h.tags ?? []))).sort((a, b) => a.localeCompare(b)), [p.hosts])
   // a tag that no host has any more (deleted elsewhere) is dropped from the filter
   const activeTags = tagFilter.filter(tag => allTags.includes(tag))
@@ -155,7 +155,7 @@ export function HostList(p: Props) {
       switch (sort) {
         case 'name-desc': return byName(b.label, a.label)
         case 'recent': return rank(a) - rank(b) || byName(a.label, b.label)
-        case 'env': return (ENV_RANK[a.env ?? ''] ?? 3) - (ENV_RANK[b.env ?? ''] ?? 3) || byName(a.label, b.label)
+        case 'env': return envRank(a.env) - envRank(b.env) || byName(a.label, b.label)
         default: return byName(a.label, b.label)
       }
     })
@@ -189,10 +189,10 @@ export function HostList(p: Props) {
         ? (
           <span className="tile os-tile" style={{background: OS_INFO[h.os!].color}} title={`${osName(h.os)}${h.env ? ' · ' + h.env : ''}`} data-os={h.os}>
             <OsIcon os={h.os} size={22} />
-            {h.env && <i className={'env-pip env-' + h.env} aria-label={h.env} />}
+            {h.env && <i className={'env-pip ' + envClass(h.env)} aria-label={h.env} />}
           </span>
         )
-        : <span className={'tile env-' + (h.env || 'none')} title={h.env || t('no environment')}><IconServer size={20} /></span>}
+        : <span className={'tile ' + envClass(h.env)} title={h.env || t('no environment')}><IconServer size={20} /></span>}
       <div className="meta">
         <div className="label">{h.label}</div>
         <div className="addr">{['ssh', h.telnet_enabled ? 'telnet' : '', h.mosh_enabled ? 'mosh' : '', h.ftp_enabled ? (h.ftp_security ? 'ftps' : 'ftp') : '', h.rdp_enabled ? 'rdp' : '', h.vnc_enabled ? 'vnc' : '', h.username].filter(Boolean).join(', ')} · {formatAddr({hostname: h.hostname, port: h.port})}</div>
@@ -229,10 +229,10 @@ export function HostList(p: Props) {
         <ViewMenu value={view} onChange={changeView} />
         <TagMenu tags={allTags} selected={activeTags} onChange={setTagFilter} />
         <div className="chips">
-          {ENVS.map(e => (
+          {envChips.map(e => (
             <span key={e} role="button" aria-pressed={env === e} tabIndex={0} className={'chip' + (env === e ? ' on' : '')}
               onClick={() => setEnv(env === e ? '' : e)} onKeyDown={ev => ev.key === 'Enter' && setEnv(env === e ? '' : e)}>
-              <i className={'dot env-' + e} /> {e}
+              <i className={'dot ' + envClass(e)} /> {e}
             </span>
           ))}
         </div>

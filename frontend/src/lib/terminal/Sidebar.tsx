@@ -1,4 +1,5 @@
 import {KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState} from 'react'
+import {envClass} from '../util'
 import {clearHistory, getHistory, subscribeHistory} from './history'
 import {TERMINAL_THEMES, resolveTerminalTheme} from './themes'
 import {FilesTab} from '../sftp/SidebarFiles'
@@ -189,7 +190,7 @@ function HostsTab({hosts, groups, tabs, activeTab, onConnect, onSelectTab, onClo
         {guides(depth)}
         <span className="tree-lead">
           <IconServer size={14} />
-          {h.env && <i className={'env-pip env-' + h.env} aria-label={h.env} />}
+          {h.env && <i className={'env-pip ' + envClass(h.env)} aria-label={h.env} />}
         </span>
         <span className="tree-label"><b>{h.label}</b>{sub && <small>{sub}</small>}</span>
         {mine.length > 0 && <span className="tree-live" aria-label={t('{n} open', {n: mine.length})}>{mine.length > 1 ? mine.length : ''}</span>}
@@ -265,7 +266,7 @@ function HostsTab({hosts, groups, tabs, activeTab, onConnect, onSelectTab, onClo
               <div key={x.id} role="listitem" className={'side-item tree-session' + (x.id === activeTab ? ' on' : '')}>
                 <button className="tree-session-main" aria-label={t('Switch to {name}', {name: x.title})} aria-current={x.id === activeTab} onClick={() => onSelectTab?.(x.id)}>
                   <span className="tree-lead"><i className="live-dot" aria-hidden="true" /></span>
-                  <span className="tree-label"><b>{x.title}</b>{h?.env && <i className={'env-pip env-' + h.env + ' inline'} aria-label={h.env} />}{h && h.hostname !== x.title && <small>{h.hostname}</small>}</span>
+                  <span className="tree-label"><b>{x.title}</b>{h?.env && <i className={'env-pip ' + envClass(h.env) + ' inline'} aria-label={h.env} />}{h && h.hostname !== x.title && <small>{h.hostname}</small>}</span>
                 </button>
                 {onCloseTab && <button className="icon ghost" aria-label={t('End session {name}', {name: x.title})} onClick={() => onCloseTab(x.id)}><IconClose size={13} /></button>}
               </div>

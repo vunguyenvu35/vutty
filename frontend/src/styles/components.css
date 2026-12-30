@@ -65,7 +65,8 @@ button.on-banner { background: #ffffff33; color: #fff; }
 .tile.os-tile { position: relative; color: #fff; }
 .os-mark { font-weight: 800; letter-spacing: -.02em; line-height: 1; }
 .env-pip { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--bg-2); background: var(--env-none); }
-.env-pip.env-prod { background: var(--env-prod); } .env-pip.env-staging { background: var(--env-staging); } .env-pip.env-dev { background: var(--env-dev); }
+.env-pip.env-prod { background: var(--env-prod); } .env-pip.env-staging { background: var(--env-staging); } .env-pip.env-dev { background: var(--env-dev); } .env-pip.env-custom { background: var(--env-custom); }
+.field-error { font-size: 12px; color: var(--env-prod); }
 .host-picker-list .os-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--bg-3); }
 .fpane-icon .os-mark { font-size: 10px !important; }
 

@@ -233,4 +233,12 @@ export default {
   'Hint:': '提示:',
   'Show password hint': '显示密码提示',
   'Forgot password?': '忘记密码？',
+  "custom": "自定义",
+  "Custom…": "自定义…",
+  "type your own name, such as uat or qa": "输入自己的名称，例如 uat 或 qa",
+  "Custom environment": "自定义环境",
+  "Environment name, such as uat or qa": "环境名称，例如 uat 或 qa",
+  "Use up to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.": "最多 32 个字母、数字、点、短横线或下划线，并以字母或数字开头。",
+  "This is saved as prod, with the production safeguards.": "将保存为 prod，并启用生产环境保护。",
+  "Only prod gets the production safeguards, such as the red marks and the extra confirmations.": "只有 prod 才会启用生产环境保护，例如红色标记和额外确认。",
 } as Record<string, string>

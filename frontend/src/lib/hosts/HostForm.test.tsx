@@ -404,3 +404,29 @@ describe('HostForm: forwarding the ssh-agent', () => {
     await waitFor(() => expect(savedPayload(be)).toMatchObject({forward_agent: true}))
   })
 })
+
+describe('HostForm: custom environment', () => {
+  it('takes a name typed after Custom…, lower-cased, and saves it', async () => {
+    const {be} = setup()
+    await userEvent.type(screen.getByLabelText('Hostname'), 'a.example.com')
+    await userEvent.selectOptions(screen.getByLabelText('Environment'), 'Custom…')
+    await userEvent.type(screen.getByLabelText('Custom environment'), 'UAT')
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}))
+    await waitFor(() => expect(savedPayload(be)).toMatchObject({env: 'uat'}))
+  })
+
+  it('folds production into prod, so the safeguards still apply', async () => {
+    const {be} = setup()
+    await userEvent.type(screen.getByLabelText('Hostname'), 'a.example.com')
+    await userEvent.selectOptions(screen.getByLabelText('Environment'), 'Custom…')
+    await userEvent.type(screen.getByLabelText('Custom environment'), 'Production')
+    expect(screen.getByText(/saved as prod/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}))
+    await waitFor(() => expect(savedPayload(be)).toMatchObject({env: 'prod'}))
+  })
+
+  it('offers a custom name a host already has', async () => {
+    setup(host({id: 'h9', hostname: 'a.example.com', env: 'qa'}))
+    expect(screen.getByRole('combobox', {name: /^Environment, qa/})).toBeInTheDocument()
+  })
+})
