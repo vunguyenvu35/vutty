@@ -24,6 +24,7 @@ import {toTerminalInput, writeToPane} from './lib/terminal/panes'
 import {PortForwardsPage} from './lib/panels/PortForwardsPage'
 import {AboutPanel} from './lib/panels/AboutPanel'
 import {SupportPanel} from './lib/panels/SupportPanel'
+import {AnalyticsPrompt} from './lib/panels/AnalyticsPrompt'
 import {DataPanel} from './lib/panels/DataPanel'
 import {SettingsWindow} from './lib/settings/SettingsWindow'
 import {useAppearance} from './lib/settings/appearance'
@@ -766,6 +767,7 @@ export default function App({initial}: {/** an app window opened for this place 
             ? <RedisConnEditForm key={dialog.conn.id} conn={dialog.conn} groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
             : <RedisConnAddForm key="new" groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(t('Added {name}', {name: c.label})) }} />)}
           {dialog?.k === 'snippet' && <SnippetForm key={dialog.snippet?.id ?? 'new'} snippet={dialog.snippet} onClose={close} onSaved={() => { close(); void refreshData() }} />}
+          {vault?.unlocked && <AnalyticsPrompt onSettings={setSettings} />}
         </div>
         <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
           background={termBg} backgroundOpacity={settings.terminal_bg_opacity}

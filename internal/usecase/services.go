@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 // Services is the full set of use cases, built around one Core.
@@ -140,6 +142,7 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 		s.c.settings.AssistantCharacter = "robot"
 	}
 	s.c.settings.AutoUpdateCheck = in.AutoUpdateCheck
+	s.c.settings.applyAnalyticsConsent(in.AnalyticsConsent)
 	s.c.settings.BiometricOnOpen = in.BiometricOnOpen
 	s.c.settings.Suggest = in.Suggest
 	s.c.settings.SuggestHost = in.SuggestHost
@@ -152,6 +155,21 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.settings.SyncWhat = cleanSyncWhat(in.SyncWhat)
 	s.c.stampPrefs(before)
 	return s.c.settings, s.c.saveSettings()
+}
+
+// applyAnalyticsConsent records the answer to the statistics question. An empty or unknown answer keeps the current
+// one (a window that has not loaded the settings yet must not undo a choice). "yes" makes the random id the first
+// time; "no" forgets it, so a later "yes" is a new, unrelated installation.
+func (s *Settings) applyAnalyticsConsent(answer string) {
+	switch answer {
+	case "yes":
+		if s.AnalyticsID == "" {
+			s.AnalyticsID = uuid.NewString()
+		}
+		s.AnalyticsConsent = "yes"
+	case "no":
+		s.AnalyticsConsent, s.AnalyticsID = "no", ""
+	}
 }
 
 // assistantCharacters are the characters of the assistant in the corner of a terminal (frontend lib/assistant/Mascot.tsx)
