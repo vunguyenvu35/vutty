@@ -1,7 +1,7 @@
 import {render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {makeFake, Providers} from '../../test/fakeBackend'
-import type {RedisConn} from '../types'
+import type {Group, RedisConn} from '../types'
 
 vi.mock('../terminal/TerminalPane', () => ({TerminalPane: () => <div data-testid="terminal" />}))
 
@@ -11,8 +11,8 @@ const conn = (o: Partial<RedisConn> = {}): RedisConn => ({id: 'r1', label: 'prod
 const calls = (be: ReturnType<typeof makeFake>, n: string) => be.state.calls.filter(c => c[0] === n)
 const card = (name: string) => screen.getByText(name, {selector: '.label'}).closest('[role=listitem]') as HTMLElement
 
-async function open(redisConns: RedisConn[] = [conn(), conn({id: 'r2', label: 'dev-cache', env: 'dev', addresses: '127.0.0.1:6379'})]) {
-  const be = makeFake({redisConns})
+async function open(redisConns: RedisConn[] = [conn(), conn({id: 'r2', label: 'dev-cache', env: 'dev', addresses: '127.0.0.1:6379'})], groups: Group[] = []) {
+  const be = makeFake({redisConns, groups})
   render(<Providers be={be}><App /></Providers>)
   await userEvent.type(await screen.findByLabelText('Master password'), be.state.password)
   await userEvent.click(screen.getByRole('button', {name: 'Unlock'}))
@@ -156,5 +156,48 @@ describe('a Redis connection tab', () => {
     await screen.findByText(be.state.redisConnOpenInfo.version, {exact: false})
     await userEvent.click(screen.getByRole('button', {name: /Close prod-cache$/}))
     await waitFor(() => expect(calls(be, 'server.close')).toEqual([['server.close', 'redisconn1']]))
+  })
+})
+
+describe('Groups on the Redis page', () => {
+  const groups: Group[] = [{id: 'rg', name: 'Caches', sort_order: 0, kind: 'redis'}, {id: 'hg', name: 'Web servers', sort_order: 1}]
+  const conns = [conn({group_id: 'rg'}), conn({id: 'r2', label: 'dev-cache', env: 'dev', addresses: '127.0.0.1:6379'})]
+
+  it('shows only the groups of this page, and opens one to its connections', async () => {
+    await open(conns, groups)
+    expect(screen.queryByRole('button', {name: 'Open group Web servers'})).toBeNull()
+    const caches = screen.getByRole('button', {name: 'Open group Caches'})
+    expect(within(caches).getByText('1 Redis connection')).toBeInTheDocument()
+    await userEvent.click(caches)
+    expect(screen.getByText('prod-cache', {selector: '.label'})).toBeInTheDocument()
+    expect(screen.queryByText('dev-cache', {selector: '.label'})).toBeNull()
+  })
+
+  it('makes a group of its own, and deletes one without its connections', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const be = await open(conns, groups)
+    await userEvent.click(screen.getByRole('button', {name: 'New group'}))
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Group name'}), 'Queues')
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}))
+    await waitFor(() => expect(be.state.groups.find(g => g.name === 'Queues')).toMatchObject({kind: 'redis'}))
+    await userEvent.click(screen.getByRole('button', {name: 'Delete group Caches'}))
+    await waitFor(() => expect(be.state.groups.some(g => g.id === 'rg')).toBe(false))
+    expect(be.state.redisConns.map(c => c.group_id)).toEqual([undefined, undefined])
+    expect(calls(be, 'redisConns.delete')).toHaveLength(0)
+  })
+})
+
+describe('Unsaved changes in the edit panel', () => {
+  it('says so once a field changes, and after a group is made in the picker that the connection is not in it until saved', async () => {
+    const be = await open([conn()])
+    await userEvent.click(within(card('prod-cache')).getByRole('button', {name: 'Edit prod-cache'}))
+    const panel = await screen.findByRole('dialog', {name: 'Edit connection'})
+    expect(within(panel).queryByText('Unsaved changes')).toBeNull()
+    await userEvent.click(within(panel).getByRole('combobox', {name: 'Group, No group'}))
+    await userEvent.click(await screen.findByRole('option', {name: 'New group…'}))
+    await userEvent.type(within(panel).getByRole('textbox', {name: 'Group name'}), 'Caches{Enter}')
+    expect(await within(panel).findByText('Group "Caches" is created. Press Save to put this in it.')).toBeInTheDocument()
+    expect(within(panel).getByText('Unsaved changes')).toBeInTheDocument()
+    expect(be.state.redisConns[0].group_id).toBeUndefined() // the group exists, the connection is not in it yet
   })
 })

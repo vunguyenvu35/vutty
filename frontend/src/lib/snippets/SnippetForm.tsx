@@ -22,7 +22,7 @@ function SnippetFormInner({snippet, onClose, onSaved, onDiscardDraft}: Props & {
   const [label, setLabel] = useState(d?.label ?? snippet?.label ?? '')
   const [description, setDescription] = useState(d?.description ?? snippet?.description ?? '')
   const [script, setScript] = useState(d?.script ?? snippet?.script ?? '')
-  useKeepDraft<SnippetDraft>(draft, {label, description, script})
+  const dirty = useKeepDraft<SnippetDraft>(draft, {label, description, script})
   const [err, setErr] = useState('')
 
   const save = async () => {
@@ -39,7 +39,7 @@ function SnippetFormInner({snippet, onClose, onSaved, onDiscardDraft}: Props & {
   }
 
   return (
-    <SidePanel title={snippet ? t('Edit snippet') : t('New snippet')} onClose={onClose}
+    <SidePanel dirty={dirty} title={snippet ? t('Edit snippet') : t('New snippet')} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" onClick={save}>{t('Save')}</button></>}>
       {d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>

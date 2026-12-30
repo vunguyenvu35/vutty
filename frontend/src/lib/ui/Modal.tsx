@@ -36,7 +36,12 @@ export function Field(props: {label: string; children: ReactNode}) {
  * Right-docked panel for creating/editing things without leaving the page.
  * Same contract as Modal: role="dialog", Escape closes.
  */
-export function SidePanel(props: {title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean}) {
+
+/**
+ * A panel on the right. With `dirty`, the form in it has changes that are not saved yet: the title gets a dot and the footer
+ * says "Unsaved changes" next to its buttons, so that closing it is not taken for saving it.
+ */
+export function SidePanel(props: {title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; dirty?: boolean}) {
   const t = useT()
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose()
@@ -46,11 +51,16 @@ export function SidePanel(props: {title: string; onClose: () => void; children: 
   return (
     <aside className={'side-panel' + (props.wide ? ' wide' : '')} role="dialog" aria-label={props.title}>
       <div className="side-head">
-        <span>{props.title}</span>
+        <span>{props.title}{props.dirty && <span className="unsaved-dot" title={t('Unsaved changes')} aria-hidden="true" />}</span>
         <button className="ghost icon" aria-label={t('Close')} onClick={props.onClose}><IconClose size={16} /></button>
       </div>
       <div className="side-body">{props.children}</div>
-      {props.footer && <div className="side-foot">{props.footer}</div>}
+      {props.footer && (
+        <div className={'side-foot' + (props.dirty ? ' is-dirty' : '')}>
+          {props.dirty && <span className="unsaved"><span className="unsaved-dot" aria-hidden="true" />{t('Unsaved changes')}</span>}
+          <div className="side-actions">{props.footer}</div>
+        </div>
+      )}
     </aside>
   )
 }

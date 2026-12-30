@@ -27,11 +27,28 @@ func secretsOf(secrets []domain.Secret, kubeconfigs bool) []domain.Secret {
 	return out
 }
 
+// groupSync is the sync choice that each kind of group travels with: a page's groups go with its records.
+var groupSync = map[domain.GroupKind]string{
+	domain.GroupHosts: syncHosts, domain.GroupClusters: syncClusters, domain.GroupRedis: syncRedisConns, domain.GroupS3: syncS3Conns,
+}
+
+// groupsTicked keeps the groups whose page is ticked (ticked true) or unticked (false).
+func groupsTicked(groups []domain.Group, what []string, ticked bool) []domain.Group {
+	var out []domain.Group
+	for _, g := range groups {
+		if slices.Contains(what, groupSync[g.Kind]) == ticked {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // selectData is what this machine sends: the kinds of data that are ticked. An unticked kind is left out of the local
 // bundle, so the merge keeps what the repository holds for it and nothing is sent.
 func selectData(d domain.Data, secrets []domain.Secret, what []string) (domain.Data, []domain.Secret) {
+	d.Groups = groupsTicked(d.Groups, what, true)
 	if !slices.Contains(what, syncHosts) {
-		d.Groups, d.Hosts = nil, nil
+		d.Hosts = nil
 	}
 	var out []domain.Secret
 	if slices.Contains(what, syncKeys) {
@@ -47,6 +64,9 @@ func selectData(d domain.Data, secrets []domain.Secret, what []string) (domain.D
 	if !slices.Contains(what, syncRedisConns) {
 		d.RedisConns = nil
 	}
+	if !slices.Contains(what, syncS3Conns) {
+		d.S3Conns = nil
+	}
 	if !slices.Contains(what, syncForwards) {
 		d.Forwards = nil
 	}
@@ -59,8 +79,9 @@ func selectData(d domain.Data, secrets []domain.Secret, what []string) (domain.D
 // keepUnticked is what this machine keeps after a sync: the merged data for the kinds that are ticked, and for an unticked kind
 // what it already had (the repository's copy of it is not brought here).
 func keepUnticked(merged, own domain.Data, mergedSecrets, ownSecrets []domain.Secret, what []string) (domain.Data, []domain.Secret) {
+	merged.Groups = append(groupsTicked(merged.Groups, what, true), groupsTicked(own.Groups, what, false)...)
 	if !slices.Contains(what, syncHosts) {
-		merged.Groups, merged.Hosts = own.Groups, own.Hosts
+		merged.Hosts = own.Hosts
 	}
 	keys, clusters := mergedSecrets, mergedSecrets
 	if !slices.Contains(what, syncKeys) {
@@ -72,6 +93,9 @@ func keepUnticked(merged, own domain.Data, mergedSecrets, ownSecrets []domain.Se
 	mergedSecrets = append(secretsOf(keys, false), secretsOf(clusters, true)...)
 	if !slices.Contains(what, syncRedisConns) {
 		merged.RedisConns = own.RedisConns
+	}
+	if !slices.Contains(what, syncS3Conns) {
+		merged.S3Conns = own.S3Conns
 	}
 	if !slices.Contains(what, syncForwards) {
 		merged.Forwards = own.Forwards

@@ -18,6 +18,9 @@ type SftpInfo struct {
 	SID  string `json:"sid"`
 	Home string `json:"home"`
 	Host string `json:"host"`
+	// Kind is sftp, ftp or s3: the screen offers what that kind of storage can do (no permissions on S3, share links only there).
+	Kind     string `json:"kind"`
+	ReadOnly bool   `json:"read_only,omitempty"`
 }
 
 type sftpSession struct {
@@ -29,6 +32,10 @@ type sftpSession struct {
 	once   sync.Once
 	q      *transferQueue
 	edits  *editWatches
+	// kind is "s3" for an S3 storage ("" otherwise); s3 is then its S3 calls, and readOnly refuses every change.
+	kind     string
+	s3       S3FS
+	readOnly bool
 }
 
 func (s *sftpSession) close() {
@@ -61,6 +68,9 @@ func NewSftpService(c *Core) *SftpService {
 func (s *SftpService) Open(hostID, promptKey string) (SftpInfo, error) {
 	if strings.HasPrefix(hostID, ftpPrefix) {
 		return s.openFTP(hostID)
+	}
+	if strings.HasPrefix(hostID, s3Prefix) {
+		return s.openS3(hostID, promptKey)
 	}
 	if s.c.OpenRemoteFS == nil {
 		return SftpInfo{}, errors.New("SFTP is not available in this build")
@@ -107,7 +117,7 @@ func (s *SftpService) Open(hostID, promptKey string) (SftpInfo, error) {
 			s.c.record(domain.ActSFTP, sess.hostID, sess.label, "SFTP connection lost", false)
 		}
 	}()
-	return SftpInfo{SID: sid, Home: home, Host: host.Label}, nil
+	return SftpInfo{SID: sid, Home: home, Host: host.Label, Kind: "sftp"}, nil
 }
 
 func (s *SftpService) get(sid string) (*sftpSession, error) {

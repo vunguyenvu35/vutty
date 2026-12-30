@@ -1,4 +1,4 @@
-import {breadcrumbs, cdCommand, folderOf, isAbsolutePath, isRoot, joinPath, parentOf, validName} from './format'
+import {breadcrumbs, cdCommand, folderOf, formatDate, isAbsolutePath, isRoot, joinPath, parentOf, validName} from './format'
 
 describe('cdCommand', () => {
   it('quotes a POSIX path and escapes single quotes', () => {
@@ -53,5 +53,13 @@ describe('paths on Windows (the local pane)', () => {
     expect(parentOf('/a/b')).toBe('/a')
     expect(parentOf('/a')).toBe('/')
     expect(joinPath('/', 'a')).toBe('/a')
+  })
+})
+
+describe('formatDate', () => {
+  it('shows no date for a time that is not set (Go zero time), and nothing for garbage', () => {
+    expect(formatDate('0001-01-01T00:00:00Z')).toBe('--')
+    expect(formatDate('nope')).toBe('')
+    expect(formatDate('2026-12-30T10:00:00Z')).toMatch(/2026/)
   })
 })

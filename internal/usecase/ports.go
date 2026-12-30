@@ -49,7 +49,11 @@ type Repository interface {
 	GetRedisConn(id string) (domain.RedisConn, error)
 	SaveRedisConn(domain.RedisConn) (domain.RedisConn, error)
 	DeleteRedisConn(id string) error
-	// RenameEnv moves every host, cluster and Redis connection in the custom environment from to the environment to
+	ListS3Conns() []domain.S3Conn
+	GetS3Conn(id string) (domain.S3Conn, error)
+	SaveS3Conn(domain.S3Conn) (domain.S3Conn, error)
+	DeleteS3Conn(id string) error
+	// RenameEnv moves every host, cluster, Redis and S3 connection in the custom environment from to the environment to
 	// ("" removes the environment from them) in one write, and says how many records changed.
 	RenameEnv(from, to domain.Env) (int, error)
 

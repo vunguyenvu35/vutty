@@ -94,7 +94,7 @@ func (s *SftpService) openFTP(hostID string) (SftpInfo, error) {
 	if p, ok := fs.(interface{ Ping() error }); ok {
 		go s.pingFTP(sid, sess, p, time.Duration(h.KeepaliveSec)*time.Second)
 	}
-	return SftpInfo{SID: sid, Home: home, Host: h.Label}, nil
+	return SftpInfo{SID: sid, Home: home, Host: h.Label, Kind: "ftp"}, nil
 }
 
 // pingFTP keeps the control connection open and notices when it is gone, as the keepalive of an SSH connection does.
@@ -117,7 +117,11 @@ func (s *SftpService) pingFTP(sid string, sess *sftpSession, p interface{ Ping()
 				sess.close()
 				if still {
 					s.c.emit("sftp:closed:"+sid, map[string]any{"reason": "connection lost"})
-					s.c.record(domain.ActSFTP, sess.hostID, sess.label, "FTP connection lost", false)
+					what := "FTP connection lost"
+					if sess.kind == "s3" {
+						what = "S3 storage could not be reached"
+					}
+					s.c.record(domain.ActSFTP, sess.hostID, sess.label, what, false)
 				}
 				return
 			}

@@ -62,10 +62,11 @@ func NewID() string {
 
 type Group struct {
 	Meta
-	Name      string `json:"name"`
-	ParentID  string `json:"parent_id,omitempty"`
-	Color     string `json:"color,omitempty"`
-	SortOrder int    `json:"sort_order"`
+	Name      string    `json:"name"`
+	ParentID  string    `json:"parent_id,omitempty"`
+	Kind      GroupKind `json:"kind,omitempty"` // the page it belongs to: hosts (""), k8s, redis or s3
+	Color     string    `json:"color,omitempty"`
+	SortOrder int       `json:"sort_order"`
 }
 
 type Host struct {
@@ -176,6 +177,7 @@ type Data struct {
 	Snippets   []Snippet     `json:"snippets"`
 	Clusters   []Cluster     `json:"clusters"`
 	RedisConns []RedisConn   `json:"redis_conns"`
+	S3Conns    []S3Conn      `json:"s3_conns"`
 }
 
 // Snippet is a reusable shell script. It is plain text (not a secret) and syncs with the other records.
@@ -224,6 +226,37 @@ type RedisConn struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// S3Conn is an object storage that speaks the S3 protocol (Amazon S3, Cloudflare R2, MinIO, Wasabi, DigitalOcean Spaces…),
+// browsed in the file screen like a host. The secret access key is a secret of the vault (SecretRef): it never reaches the
+// interface. With Profile set, the keys are read from that profile of ~/.aws/credentials instead, each time it is opened.
+type S3Conn struct {
+	Meta
+	Label   string `json:"label"`
+	GroupID string `json:"group_id,omitempty"`
+	Env     Env    `json:"env,omitempty"`
+	// Provider is a hint for the form and the icon: aws, r2, minio, wasabi, spaces, b2 or custom.
+	Provider string `json:"provider,omitempty"`
+	// Endpoint is host[:port] of the service ("" is Amazon S3: s3.amazonaws.com).
+	Endpoint string `json:"endpoint,omitempty"`
+	Region   string `json:"region,omitempty"`
+	// AccessKey is the access key id (not a secret on its own); the secret key is in the vault.
+	AccessKey string `json:"access_key,omitempty"`
+	SecretRef string `json:"secret_ref,omitempty"`
+	// Profile, when set, takes the keys from that profile of ~/.aws/credentials rather than from AccessKey and the vault.
+	Profile string `json:"profile,omitempty"`
+	// Insecure talks plain HTTP (a MinIO on a private network); otherwise HTTPS.
+	Insecure bool `json:"insecure,omitempty"`
+	// PathStyle asks for https://endpoint/bucket/key rather than https://bucket.endpoint/key (MinIO and most self-hosted ones).
+	PathStyle bool `json:"path_style,omitempty"`
+	// Bucket, when set, is the only bucket shown: for keys that may not list buckets.
+	Bucket string `json:"bucket,omitempty"`
+	// ViaHostID, when set, reaches the endpoint through that saved host's SSH connection (a storage on a private network).
+	ViaHostID string `json:"via_host_id,omitempty"`
+	// ReadOnly hides every action that changes something.
+	ReadOnly  bool      `json:"read_only,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // RemoteEntry is one item of a remote directory listing (SFTP).
 type RemoteEntry struct {
 	Name    string    `json:"name"`
@@ -233,6 +266,8 @@ type RemoteEntry struct {
 	ModTime time.Time `json:"mod_time"`
 	IsDir   bool      `json:"is_dir"`
 	IsLink  bool      `json:"is_link"`
+	// Class is the storage class of an object in an S3 storage ("" elsewhere); the list shows it where SFTP shows permissions.
+	Class string `json:"class,omitempty"`
 }
 
 // ActivityEntry is one line of the activity log: something that happened that the user may want to look up

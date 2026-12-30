@@ -210,7 +210,7 @@ describe('Add cluster', () => {
 })
 
 describe('Groups on the Kubernetes page, as on the Hosts page', () => {
-  const groups = [{id: 'g1', name: 'Sieuviet', sort_order: 0}, {id: 'g2', name: 'Gitec', sort_order: 1}]
+  const groups = [{id: 'g1', name: 'Sieuviet', sort_order: 0, kind: 'k8s' as const}, {id: 'g2', name: 'Gitec', sort_order: 1, kind: 'k8s' as const}, {id: 'h1', name: 'Web servers', sort_order: 2}]
   async function openGrouped() {
     const be = makeFake({groups, clusters: [cluster({id: 'a', label: 'prod-eks', group_id: 'g1'}), cluster({id: 'b', label: 'staging', env: 'staging', group_id: 'g1'}), cluster({id: 'c', label: 'dev-kind', env: 'dev', group_id: undefined})]})
     render(<Providers be={be}><App /></Providers>)
@@ -271,10 +271,18 @@ describe('Groups on the Kubernetes page, as on the Hosts page', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Delete group Sieuviet'}))
     await waitFor(() => expect(confirm).toHaveBeenCalled())
     expect(confirm.mock.calls.at(-1)![0]).toMatch(/The 2 clusters in it are kept, without a group\./)
-    await waitFor(() => expect(be.state.groups.map(g => g.id)).toEqual(['g2']))
-    expect(calls(be, 'clusters.update').map(c => (c[1] as Cluster).id).sort()).toEqual(['a', 'b'])
-    expect(calls(be, 'clusters.update').every(c => (c[1] as Cluster).group_id === undefined)).toBe(true)
+    await waitFor(() => expect(be.state.groups.map(g => g.id)).toEqual(['g2', 'h1']))
+    expect(be.state.clusters.every(c => c.group_id === undefined)).toBe(true) // the backend takes them out of the group
     expect(labels()).toEqual(['dev-kind', 'prod-eks', 'staging']) // still there
+  })
+
+  it('has groups of its own: a group of the Hosts page is not shown, and a new group belongs to this page', async () => {
+    const be = await openGrouped()
+    expect(screen.queryByRole('button', {name: 'Open group Web servers'})).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name: 'New group'}))
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Group name'}), 'Ops')
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}))
+    await waitFor(() => expect(be.state.groups.find(g => g.name === 'Ops')).toMatchObject({kind: 'k8s'}))
   })
 })
 

@@ -13,10 +13,11 @@ function usedBy(u: EnvUsage, t: TFn): string {
   if (u.hosts) parts.push(u.hosts === 1 ? t('1 host') : t('{n} hosts', {n: u.hosts}))
   if (u.clusters) parts.push(u.clusters === 1 ? t('1 cluster') : t('{n} clusters', {n: u.clusters}))
   if (u.redis) parts.push(u.redis === 1 ? t('1 Redis connection') : t('{n} Redis connections', {n: u.redis}))
+  if (u.s3) parts.push(u.s3 === 1 ? t('1 S3 storage') : t('{n} S3 storages', {n: u.s3}))
   return parts.join(', ')
 }
 
-const total = (u: EnvUsage) => u.hosts + u.clusters + u.redis
+const total = (u: EnvUsage) => u.hosts + u.clusters + u.redis + u.s3
 
 /**
  * The custom environments (uat, qa…) in use, with what is in each. Renaming moves everything to the new name (an existing

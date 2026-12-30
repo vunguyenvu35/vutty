@@ -30,6 +30,8 @@ export default {
   "{a} and {b}": "{a} và {b}",
   "Delete group \"{name}\" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.": "Xoá nhóm \"{name}\" cùng {what}? Các máy chủ cũng bị xoá, kèm theo chuyển tiếp cổng. Không thể hoàn tác.",
   "Delete group \"{name}\"? It is empty.": "Xoá nhóm \"{name}\"? Nhóm này trống.",
+  "Delete group \"{name}\"?": "Xoá nhóm \"{name}\"?",
+  "Group \"{name}\" is created. Press {button} to put this in it.": "Đã tạo nhóm \"{name}\". Bấm {button} để đưa mục này vào nhóm.",
   "Command suggestions on": "Đã bật gợi ý lệnh",
   "Command suggestions off": "Đã tắt gợi ý lệnh",
   "New host": "Máy chủ mới",

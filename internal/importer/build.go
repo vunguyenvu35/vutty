@@ -36,7 +36,7 @@ func Build(p *Parsed, existing domain.Data, policy Policy) Plan {
 
 	groups := map[string]string{} // name -> id
 	for _, g := range existing.Groups {
-		if !g.Deleted() {
+		if !g.Deleted() && g.Kind == domain.GroupHosts { // hosts go only in groups of the Hosts page
 			groups[g.Name] = g.ID
 		}
 	}

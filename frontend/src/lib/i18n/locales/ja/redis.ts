@@ -194,4 +194,7 @@ export default {
   "db{n} · {keys} keys": "db{n} · {keys} 件",
   "db{n} · empty": "db{n} · 空",
   "Resize the value panel": "値パネルの幅を変更",
+  "All connections": "すべての接続",
+  "This group has no connections yet.": "このグループにはまだ接続がありません。",
+  "Connections": "接続",
 }

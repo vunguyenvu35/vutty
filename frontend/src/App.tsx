@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useBackend} from './lib/backend'
 import {isMac} from './lib/shortcuts/shortcuts'
 import {UnlockScreen} from './lib/vault/UnlockScreen'
@@ -40,6 +40,8 @@ import {ClustersPage} from './lib/server/ClustersPage'
 import {ClusterAddForm, ClusterEditForm} from './lib/server/ClusterForm'
 import {RedisConnsPage} from './lib/server/RedisConnsPage'
 import {RedisConnAddForm, RedisConnEditForm} from './lib/server/RedisConnForm'
+import {S3ConnsPage} from './lib/storage/S3ConnsPage'
+import {S3ConnForm, s3InputOf} from './lib/storage/S3ConnForm'
 import {TopBar} from './lib/shell/TopBar'
 import {IconPlus, IconSerial, IconTerminal} from './lib/ui/Icons'
 import {recordRecent} from './lib/hosts/recent'
@@ -54,15 +56,16 @@ import {useConfirm} from './lib/ui/Confirm'
 import {DragBar} from './lib/ui/DragBar'
 import {clearAllDrafts} from './lib/ui/formDraft'
 import type {DropSide, Leaf} from './lib/layout'
-import type {Cluster, ForwardType, Group, PortForward, Host, Identity, RedisConn, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
+import type {Cluster, ForwardType, Group, GroupKind, PortForward, Host, Identity, RedisConn, S3Conn, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
 
 type Dialog =
   | {k: 'host'; host?: Host; prefill?: QuickConnect}
-  | {k: 'group'; group?: Group}
+  | {k: 'group'; group?: Group; /** the page of a new group ('' is the Hosts page) */ kind?: GroupKind}
   | {k: 'forward'; forward?: PortForward; hostId?: string}
   | {k: 'snippet'; snippet?: Snippet}
   | {k: 'cluster'; cluster?: Cluster; replace?: boolean}
   | {k: 'redisconn'; conn?: RedisConn}
+  | {k: 's3conn'; conn?: S3Conn}
   | {k: 'key'; mode: KeyMode; identity?: Identity}
   | {k: 'serial'}
   | {k: 'data'}
@@ -83,12 +86,19 @@ export default function App({initial}: {/** an app window opened for this place 
   const [vault, setVault] = useState<VaultStatus | null>(null)
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const saving = useRef<Promise<unknown>>(Promise.resolve())
-  const [groups, setGroups] = useState<Group[]>([])
+  const [allGroups, setGroups] = useState<Group[]>([])
+  // each page has groups of its own: `groups` are those of the Hosts page, the others those of the Kubernetes, Redis and S3 pages
+  const groupsOf = useCallback((k: GroupKind) => allGroups.filter(g => (g.kind ?? '') === k), [allGroups])
+  const groups = useMemo(() => groupsOf(''), [groupsOf])
+  const clusterGroups = useMemo(() => groupsOf('k8s'), [groupsOf])
+  const redisGroups = useMemo(() => groupsOf('redis'), [groupsOf])
+  const s3Groups = useMemo(() => groupsOf('s3'), [groupsOf])
   const [hosts, setHosts] = useState<Host[]>([])
   const [identities, setIdentities] = useState<Identity[]>([])
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const [clusters, setClusters] = useState<Cluster[]>([])
   const [redisConns, setRedisConns] = useState<RedisConn[]>([])
+  const [s3Conns, setS3Conns] = useState<S3Conn[]>([])
   const [lastTerm, setLastTerm] = useState('') // most recently focused terminal tab
   // the SFTP tab is always there, right after Vaults
   const [tabs, setTabs] = useState<Tab[]>(() => [pinnedSftpTab()])
@@ -126,9 +136,10 @@ export default function App({initial}: {/** an app window opened for this place 
   // what was typed in unsaved "new …" forms is not kept past a lock
   useEffect(() => { if (vault && !vault.unlocked) clearAllDrafts() }, [vault])
   const refreshData = useCallback(async () => {
-    const [g, h, i, sn, cl, rc] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[]), be.redisConns.list().catch(() => [] as RedisConn[])])
+    const [g, h, i, sn, cl, rc, s3] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[]), be.redisConns.list().catch(() => [] as RedisConn[]), be.s3Conns.list().catch(() => [] as S3Conn[])])
     setClusters(cl ?? [])
     setRedisConns(rc ?? [])
+    setS3Conns(s3 ?? [])
     setGroups(g ?? [])
     setHosts(h ?? [])
     setIdentities(i ?? [])
@@ -376,6 +387,12 @@ export default function App({initial}: {/** an app window opened for this place 
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
   }
+  // "Open" on an S3 storage: the file screen, with the storage in a tab of its own next to this computer
+  const openS3Conn = (c: S3Conn) => openInSftp({id: 's3:' + c.id, label: c.label})
+  const delS3Conn = async (c: S3Conn) => {
+    if (!(await confirm(t('Delete the storage "{name}"? Its secret key is removed from the vault. The files in it are not touched.', {name: c.label}), {confirmLabel: t('Delete'), danger: true}))) return
+    try { await be.s3Conns.remove(c.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
+  }
   // "Shell" on a pod of a cluster opened with a kubeconfig: a terminal tab of its own that talks to the cluster's API (no host, no kubectl)
   const openPodShell = (hostId: string, title: string, prod: boolean) => {
     const t = newPodShellTab(hostId, '', title, prod)
@@ -581,30 +598,33 @@ export default function App({initial}: {/** an app window opened for this place 
     const groupsText = inside.groups ? tn(inside.groups, '{n} group below it', '{n} groups below it') : ''
     const what = hostsText && groupsText ? t('{a} and {b}', {a: hostsText, b: groupsText}) : hostsText || groupsText
     const msg = what ? t('Delete group "{name}" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.', {name: g.name, what}) : t('Delete group "{name}"? It is empty.', {name: g.name})
-    // the clusters and Redis connections in it are not deleted: they are taken out of the group first
-    const ids = groupAndBelow(groups, g.id)
-    const kept = clusters.filter(c => c.group_id && ids.has(c.group_id))
-    const keptRedis = redisConns.filter(c => c.group_id && ids.has(c.group_id))
-    const keptMsg = kept.length && keptRedis.length
-      ? t('The {clusters} and {conns} in it are kept, without a group.', {clusters: tn(kept.length, '{n} cluster', '{n} clusters'), conns: tn(keptRedis.length, '{n} Redis connection', '{n} Redis connections')})
-      : kept.length ? tn(kept.length, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.')
-      : keptRedis.length ? tn(keptRedis.length, 'The {n} Redis connection in it is kept, without a group.', 'The {n} Redis connections in it are kept, without a group.')
-      : ''
-    const full = keptMsg ? msg + ' ' + keptMsg : msg
-    if (!(await confirm(full, {confirmLabel: t('Delete'), danger: true}))) return
+    if (!(await confirm(msg, {confirmLabel: t('Delete'), danger: true}))) return
     try {
-      for (const c of kept) await be.clusters.update({...c, group_id: undefined})
-      for (const c of keptRedis) await be.redisConns.update(c.id, {label: c.label, group_id: '', env: c.env ?? '', addresses: c.addresses, username: c.username ?? '', password: '', tls: !!c.tls, db: c.db ?? 0})
       await be.hosts.deleteGroup(g.id)
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
   }
-  // a cluster card dropped on a group card of the Kubernetes page
-  const moveCluster = (c: Cluster, groupId: string) => {
-    be.clusters.update({...c, group_id: groupId || undefined})
-      .then(() => { void refreshData(); toast.info(groupId ? t('Moved {name} to {group}', {name: c.label, group: groups.find(g => g.id === groupId)?.name ?? t('the group')}) : t('Moved {name} out of its group', {name: c.label})) })
-      .catch(e => toast.error(errMsg(e)))
+  // a group of the Kubernetes, Redis or S3 page: the records in it (and below it) are kept, out of any group (the backend does that)
+  const delPageGroup = (pageGroups: Group[], items: {group_id?: string}[], kept: (n: number) => string) => async (g: Group) => {
+    const ids = groupAndBelow(pageGroups, g.id)
+    const n = items.filter(c => c.group_id && ids.has(c.group_id)).length
+    const msg = n ? [t('Delete group "{name}"?', {name: g.name}), kept(n)].join(' ') : t('Delete group "{name}"? It is empty.', {name: g.name})
+    if (!(await confirm(msg, {confirmLabel: t('Delete'), danger: true}))) return
+    try { await be.hosts.deleteGroup(g.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
   }
+  const delClusterGroup = delPageGroup(clusterGroups, clusters, n => tn(n, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.'))
+  const delRedisGroup = delPageGroup(redisGroups, redisConns, n => tn(n, 'The {n} Redis connection in it is kept, without a group.', 'The {n} Redis connections in it are kept, without a group.'))
+  const delS3Group = delPageGroup(s3Groups, s3Conns, n => tn(n, 'The {n} S3 storage in it is kept, without a group.', 'The {n} S3 storages in it are kept, without a group.'))
+  // a card dropped on a group card of the Kubernetes, Redis or S3 page
+  const moved = (label: string, groupId: string, pageGroups: Group[]) => (groupId
+    ? t('Moved {name} to {group}', {name: label, group: pageGroups.find(g => g.id === groupId)?.name ?? t('the group')})
+    : t('Moved {name} out of its group', {name: label}))
+  const moveTo = (save: Promise<unknown>, label: string, groupId: string, pageGroups: Group[]) => {
+    save.then(() => { void refreshData(); toast.info(moved(label, groupId, pageGroups)) }).catch(e => toast.error(errMsg(e)))
+  }
+  const moveCluster = (c: Cluster, groupId: string) => moveTo(be.clusters.update({...c, group_id: groupId || undefined}), c.label, groupId, clusterGroups)
+  const moveRedisConn = (c: RedisConn, groupId: string) => moveTo(be.redisConns.update(c.id, {label: c.label, group_id: groupId, env: c.env ?? '', addresses: c.addresses, username: c.username ?? '', password: '', tls: !!c.tls, db: c.db ?? 0}), c.label, groupId, redisGroups)
+  const moveS3Conn = (c: S3Conn, groupId: string) => moveTo(be.s3Conns.update(c.id, s3InputOf(c, {group_id: groupId})), c.label, groupId, s3Groups)
 
   const close = () => setDialog(null)
   const termActive = tabs.some(t => t.id === active) ? active : ''
@@ -737,11 +757,15 @@ export default function App({initial}: {/** an app window opened for this place 
             {page === 'knownhosts' && <KnownHostsPage />}
             {page === 'logs' && <LogsPage />}
             {page === 'fleet' && <FleetPage hosts={hosts} onPanel={openPanel} />}
-            {page === 'clusters' && <ClustersPage clusters={clusters} groups={groups} onNew={() => setDialog({k: 'cluster'})} onOpen={openCluster}
+            {page === 'clusters' && <ClustersPage clusters={clusters} groups={clusterGroups} onNew={() => setDialog({k: 'cluster'})} onOpen={openCluster}
               onEdit={c => setDialog({k: 'cluster', cluster: c})} onReplace={c => setDialog({k: 'cluster', cluster: c, replace: true})} onDelete={delCluster}
-              onNewGroup={() => setDialog({k: 'group'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delGroup} onMoveCluster={moveCluster} />}
-            {page === 'redisconns' && <RedisConnsPage conns={redisConns} groups={groups} onNew={() => setDialog({k: 'redisconn'})} onOpen={openRedisConn}
-              onEdit={c => setDialog({k: 'redisconn', conn: c})} onDelete={delRedisConn} />}
+              onNewGroup={() => setDialog({k: 'group', kind: 'k8s'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delClusterGroup} onMoveCluster={moveCluster} />}
+            {page === 'redisconns' && <RedisConnsPage conns={redisConns} groups={redisGroups} onNew={() => setDialog({k: 'redisconn'})} onOpen={openRedisConn}
+              onEdit={c => setDialog({k: 'redisconn', conn: c})} onDelete={delRedisConn}
+              onNewGroup={() => setDialog({k: 'group', kind: 'redis'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delRedisGroup} onMove={moveRedisConn} />}
+            {page === 's3conns' && <S3ConnsPage conns={s3Conns} groups={s3Groups} onNew={() => setDialog({k: 's3conn'})} onOpen={openS3Conn}
+              onEdit={c => setDialog({k: 's3conn', conn: c})} onDelete={delS3Conn}
+              onNewGroup={() => setDialog({k: 'group', kind: 's3'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delS3Group} onMove={moveS3Conn} />}
 
             {page === 'forwards' && (
               <PortForwardsPage hosts={hosts} draft={dialog?.k === 'forward' && !dialog.forward ? fwDraft : undefined} reloadKey={fwTick}
@@ -756,7 +780,7 @@ export default function App({initial}: {/** an app window opened for this place 
               onSaved={() => { close(); void refreshData() }}
               onConnect={h => { connect(h) }} onDraft={setDraft} />
           )}
-          {dialog?.k === 'group' && <GroupForm group={dialog.group} groups={groups} defaultParentId={openGroupId} onClose={close} onSaved={() => { close(); void refreshData() }} />}
+          {dialog?.k === 'group' && <GroupForm group={dialog.group} kind={dialog.group?.kind ?? dialog.kind ?? ''} groups={groupsOf(dialog.group?.kind ?? dialog.kind ?? '')} defaultParentId={(dialog.group?.kind ?? dialog.kind ?? '') === '' ? openGroupId : undefined} onClose={close} onSaved={() => { close(); void refreshData() }} />}
           {dialog?.k === 'forward' && (
             <ForwardPanel key={dialog.forward?.id ?? 'new-' + (dialog.hostId ?? '')} hosts={hosts} groups={groups} forward={dialog.forward} hostId={dialog.hostId}
               onClose={close} onChanged={() => setFwTick(n => n + 1)} onDraft={setFwDraft} />
@@ -764,11 +788,13 @@ export default function App({initial}: {/** an app window opened for this place 
           {dialog?.k === 'serial' && <SerialPanel onClose={close} onConnect={(path, baud) => { close(); openDevice(`serial:${path}@${baud}`, portName(path)) }} />}
           {dialog?.k === 'key' && <KeyPanel key={dialog.identity?.id ?? dialog.mode} mode={dialog.mode} identity={dialog.identity} onClose={close} onChanged={() => void refreshData()} onDraft={setDraft} />}
           {dialog?.k === 'cluster' && (dialog.cluster && !dialog.replace
-            ? <ClusterEditForm key={dialog.cluster.id} cluster={dialog.cluster} groups={groups} onGroupCreated={() => void refreshData()} onReplace={() => setDialog({k: 'cluster', cluster: dialog.cluster, replace: true})} onChanged={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
-            : <ClusterAddForm key={dialog.cluster?.id ?? 'new'} groups={groups} onGroupCreated={() => void refreshData()} replace={dialog.cluster} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(dialog.replace ? t('Kubeconfig replaced') : t('Added {name}', {name: c.label})) }} />)}
+            ? <ClusterEditForm key={dialog.cluster.id} cluster={dialog.cluster} groups={clusterGroups} onGroupCreated={() => void refreshData()} onReplace={() => setDialog({k: 'cluster', cluster: dialog.cluster, replace: true})} onChanged={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
+            : <ClusterAddForm key={dialog.cluster?.id ?? 'new'} groups={clusterGroups} onGroupCreated={() => void refreshData()} replace={dialog.cluster} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(dialog.replace ? t('Kubeconfig replaced') : t('Added {name}', {name: c.label})) }} />)}
           {dialog?.k === 'redisconn' && (dialog.conn
-            ? <RedisConnEditForm key={dialog.conn.id} conn={dialog.conn} groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
-            : <RedisConnAddForm key="new" groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(t('Added {name}', {name: c.label})) }} />)}
+            ? <RedisConnEditForm key={dialog.conn.id} conn={dialog.conn} groups={redisGroups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
+            : <RedisConnAddForm key="new" groups={redisGroups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(t('Added {name}', {name: c.label})) }} />)}
+          {dialog?.k === 's3conn' && <S3ConnForm key={dialog.conn?.id ?? 'new'} conn={dialog.conn} groups={s3Groups} hosts={hosts} onGroupCreated={() => void refreshData()} onClose={close}
+            onSaved={c => { close(); void refreshData(); if (!dialog.conn) toast.info(t('Added {name}', {name: c.label})) }} />}
           {dialog?.k === 'snippet' && <SnippetForm key={dialog.snippet?.id ?? 'new'} snippet={dialog.snippet} onClose={close} onSaved={() => { close(); void refreshData() }} />}
           {vault?.unlocked && <AnalyticsPrompt onSettings={setSettings} />}
         </div>

@@ -131,11 +131,12 @@ var additions = []struct{ table, column, def string }{
 	{"hosts", "terminal_theme", "TEXT NOT NULL DEFAULT ''"},  // a theme of its own
 	{"hosts", "telnet_username", "TEXT NOT NULL DEFAULT ''"}, // its own login
 	{"hosts", "telnet_encoding", "TEXT NOT NULL DEFAULT ''"},
-	{"hosts", "forward_agent", "INTEGER NOT NULL DEFAULT 0"},  // ssh -A
-	{"hosts", "backup_path", "TEXT NOT NULL DEFAULT ''"},      // where its backups land (the Panel)
-	{"port_forwards", "label", "TEXT NOT NULL DEFAULT ''"},    // a name for a rule
-	{"identities", "certificate", "TEXT NOT NULL DEFAULT ''"}, // OpenSSH user certificate
+	{"hosts", "forward_agent", "INTEGER NOT NULL DEFAULT 0"},      // ssh -A
+	{"hosts", "backup_path", "TEXT NOT NULL DEFAULT ''"},          // where its backups land (the Panel)
+	{"port_forwards", "label", "TEXT NOT NULL DEFAULT ''"},        // a name for a rule
+	{"identities", "certificate", "TEXT NOT NULL DEFAULT ''"},     // OpenSSH user certificate
 	{"clusters", "default_namespace", "TEXT NOT NULL DEFAULT ''"}, // the namespace a cluster opens on
+	{"groups", "kind", "TEXT NOT NULL DEFAULT ''"},                // the page a group belongs to ('' is the Hosts page)
 }
 
 // clustersTable holds the Kubernetes clusters (the kubeconfig of each is a vault secret, not a column). Like the activity log it is
@@ -157,11 +158,23 @@ const redisConnsTable = `CREATE TABLE IF NOT EXISTS redis_conns (
 	tls INTEGER NOT NULL DEFAULT 0, db INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT)`
 
+// s3ConnsTable holds S3 storages; the secret access key is a vault secret, not a column. Created when missing.
+const s3ConnsTable = `CREATE TABLE IF NOT EXISTS s3_conns (
+	id TEXT PRIMARY KEY, label TEXT NOT NULL, group_id TEXT NOT NULL DEFAULT '', env TEXT NOT NULL DEFAULT '',
+	provider TEXT NOT NULL DEFAULT '', endpoint TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
+	access_key TEXT NOT NULL DEFAULT '', secret_ref TEXT NOT NULL DEFAULT '', profile TEXT NOT NULL DEFAULT '',
+	insecure INTEGER NOT NULL DEFAULT 0, path_style INTEGER NOT NULL DEFAULT 0, bucket TEXT NOT NULL DEFAULT '',
+	via_host_id TEXT NOT NULL DEFAULT '', read_only INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT)`
+
 func ensureAdditions(tx *sql.Tx) error {
 	if _, err := tx.Exec(clustersTable); err != nil { // before the columns that are added to it
 		return err
 	}
 	if _, err := tx.Exec(redisConnsTable); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(s3ConnsTable); err != nil {
 		return err
 	}
 	have := map[string]map[string]bool{}
@@ -231,19 +244,19 @@ type StorePersister struct{ db *sql.DB }
 func (p StorePersister) Load() (domain.Data, bool, error) {
 	var data domain.Data
 	data.Version = 1
-	rows, err := p.db.Query(`SELECT id,name,parent_id,color,sort_order,updated_at,deleted_at FROM groups ORDER BY rowid`)
+	rows, err := p.db.Query(`SELECT id,name,parent_id,kind,color,sort_order,updated_at,deleted_at FROM groups ORDER BY rowid`)
 	if err != nil {
 		return data, false, err
 	}
 	for rows.Next() {
 		var g domain.Group
-		var upd string
+		var upd, kind string
 		var del sql.NullString
-		if err := rows.Scan(&g.ID, &g.Name, &g.ParentID, &g.Color, &g.SortOrder, &upd, &del); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.ParentID, &kind, &g.Color, &g.SortOrder, &upd, &del); err != nil {
 			rows.Close()
 			return data, false, err
 		}
-		g.UpdatedAt, g.DeletedAt = parseTS(upd), parseTSNull(del)
+		g.Kind, g.UpdatedAt, g.DeletedAt = domain.GroupKind(kind), parseTS(upd), parseTSNull(del)
 		data.Groups = append(data.Groups, g)
 	}
 	rows.Close()
@@ -360,7 +373,27 @@ func (p StorePersister) Load() (domain.Data, bool, error) {
 	}
 	rows.Close()
 
-	found := len(data.Groups)+len(data.Hosts)+len(data.Identities)+len(data.Forwards)+len(data.Snippets)+len(data.Clusters)+len(data.RedisConns) > 0
+	rows, err = p.db.Query(`SELECT id,label,group_id,env,provider,endpoint,region,access_key,secret_ref,profile,insecure,path_style,bucket,via_host_id,read_only,created_at,updated_at,deleted_at FROM s3_conns ORDER BY rowid`)
+	if err != nil {
+		return data, false, err
+	}
+	for rows.Next() {
+		var x domain.S3Conn
+		var env, created, upd string
+		var insecure, pathStyle, readOnly int
+		var del sql.NullString
+		if err := rows.Scan(&x.ID, &x.Label, &x.GroupID, &env, &x.Provider, &x.Endpoint, &x.Region, &x.AccessKey, &x.SecretRef, &x.Profile,
+			&insecure, &pathStyle, &x.Bucket, &x.ViaHostID, &readOnly, &created, &upd, &del); err != nil {
+			rows.Close()
+			return data, false, err
+		}
+		x.Env, x.Insecure, x.PathStyle, x.ReadOnly = domain.Env(env), insecure != 0, pathStyle != 0, readOnly != 0
+		x.CreatedAt, x.UpdatedAt, x.DeletedAt = parseTS(created), parseTS(upd), parseTSNull(del)
+		data.S3Conns = append(data.S3Conns, x)
+	}
+	rows.Close()
+
+	found := len(data.Groups)+len(data.Hosts)+len(data.Identities)+len(data.Forwards)+len(data.Snippets)+len(data.Clusters)+len(data.RedisConns)+len(data.S3Conns) > 0
 	return data, found, nil
 }
 
@@ -371,14 +404,14 @@ func (p StorePersister) Save(d domain.Data) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, t := range []string{"groups", "hosts", "identities", "port_forwards", "snippets", "clusters", "redis_conns"} {
+	for _, t := range []string{"groups", "hosts", "identities", "port_forwards", "snippets", "clusters", "redis_conns", "s3_conns"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
 			return err
 		}
 	}
 	for _, g := range d.Groups {
-		if _, err := tx.Exec(`INSERT INTO groups(id,name,parent_id,color,sort_order,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?)`,
-			g.ID, g.Name, g.ParentID, g.Color, g.SortOrder, ts(g.UpdatedAt), tsNull(g.DeletedAt)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO groups(id,name,parent_id,kind,color,sort_order,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?)`,
+			g.ID, g.Name, g.ParentID, string(g.Kind), g.Color, g.SortOrder, ts(g.UpdatedAt), tsNull(g.DeletedAt)); err != nil {
 			return err
 		}
 	}
@@ -424,6 +457,13 @@ func (p StorePersister) Save(d domain.Data) error {
 	for _, x := range d.RedisConns {
 		if _, err := tx.Exec(`INSERT INTO redis_conns(id,label,group_id,env,addresses,username,secret_ref,tls,db,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 			x.ID, x.Label, x.GroupID, string(x.Env), x.Addresses, x.Username, x.SecretRef, b2i(x.TLS), x.DB, ts(x.CreatedAt), ts(x.UpdatedAt), tsNull(x.DeletedAt)); err != nil {
+			return err
+		}
+	}
+	for _, x := range d.S3Conns {
+		if _, err := tx.Exec(`INSERT INTO s3_conns(id,label,group_id,env,provider,endpoint,region,access_key,secret_ref,profile,insecure,path_style,bucket,via_host_id,read_only,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			x.ID, x.Label, x.GroupID, string(x.Env), x.Provider, x.Endpoint, x.Region, x.AccessKey, x.SecretRef, x.Profile,
+			b2i(x.Insecure), b2i(x.PathStyle), x.Bucket, x.ViaHostID, b2i(x.ReadOnly), ts(x.CreatedAt), ts(x.UpdatedAt), tsNull(x.DeletedAt)); err != nil {
 			return err
 		}
 	}

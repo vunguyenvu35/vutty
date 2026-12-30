@@ -194,4 +194,7 @@ export default {
   "db{n} · {keys} keys": "db{n} · {keys} key",
   "db{n} · empty": "db{n} · trống",
   "Resize the value panel": "Đổi độ rộng khung xem giá trị",
+  "All connections": "Tất cả kết nối",
+  "This group has no connections yet.": "Nhóm này chưa có kết nối nào.",
+  "Connections": "Kết nối",
 }

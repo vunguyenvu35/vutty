@@ -58,6 +58,7 @@ func Merge(local, remote Bundle) Bundle {
 	out.Data.Snippets = mergeSlice(local.Data.Snippets, remote.Data.Snippets, func(x Snippet) Meta { return x.Meta })
 	out.Data.Clusters = mergeSlice(local.Data.Clusters, remote.Data.Clusters, func(x Cluster) Meta { return x.Meta })
 	out.Data.RedisConns = mergeSlice(local.Data.RedisConns, remote.Data.RedisConns, func(x RedisConn) Meta { return x.Meta })
+	out.Data.S3Conns = mergeSlice(local.Data.S3Conns, remote.Data.S3Conns, func(x S3Conn) Meta { return x.Meta })
 	out.Secrets = mergeSlice(local.Secrets, remote.Secrets, func(s Secret) Meta { return s.Meta })
 	out.Prefs = mergePrefs(local.Prefs, remote.Prefs)
 	return out
@@ -103,6 +104,11 @@ func PurgeTombstones(b Bundle, cutoff time.Time) Bundle {
 	for _, x := range b.Data.RedisConns {
 		if keep(x.Meta) {
 			o.Data.RedisConns = append(o.Data.RedisConns, x)
+		}
+	}
+	for _, x := range b.Data.S3Conns {
+		if keep(x.Meta) {
+			o.Data.S3Conns = append(o.Data.S3Conns, x)
 		}
 	}
 	for _, x := range b.Secrets {

@@ -30,6 +30,8 @@ export default {
   "{a} and {b}": "{a}と{b}",
   "Delete group \"{name}\" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.": "グループ「{name}」と{what}を削除しますか？ホストもポートフォワーディングごと削除されます。元に戻せません。",
   "Delete group \"{name}\"? It is empty.": "グループ「{name}」を削除しますか？空のグループです。",
+  "Delete group \"{name}\"?": "グループ「{name}」を削除しますか？",
+  "Group \"{name}\" is created. Press {button} to put this in it.": "グループ「{name}」を作成しました。{button} を押すとこの項目がグループに入ります。",
   "Command suggestions on": "コマンド候補をオン",
   "Command suggestions off": "コマンド候補をオフ",
   "New host": '新しいホスト',

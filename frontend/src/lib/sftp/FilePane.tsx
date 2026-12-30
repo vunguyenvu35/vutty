@@ -3,7 +3,7 @@ import {useT, type TFn} from '../i18n'
 import {errMsg} from '../util'
 import {useConfirm} from '../ui/Confirm'
 import {useMinBusy} from '../ui/useMinBusy'
-import {IconArrowUp, IconChevron, IconClose, IconPlus, IconEye, IconEyeOff, IconFile, IconFolder, IconHome, IconRefresh, IconSearch} from '../ui/Icons'
+import {IconArrowUp, IconChevron, IconClose, IconPlus, IconEye, IconEyeOff, IconFile, IconFolder, IconHome, IconRefresh, IconSearch, IconPlay, IconOpenInTab, IconEdit, IconDownload, IconUpload, IconTrash, IconFolderPlus, IconShield, IconCheck} from '../ui/Icons'
 import {PermissionsDialog} from './Permissions'
 import {OpenWithList} from './OpenWithList'
 import {breadcrumbs, formatBytes, formatDate, isAbsolutePath, isRoot, joinPath, kindOf, parentOf, validName} from './format'
@@ -32,6 +32,20 @@ export interface PaneFs {
   readOnly?: boolean
   /** open a remote file and save it back to the server every time it is saved; absent: no such menu item */
   edit?(e: RemoteEntry): Promise<void>
+  /** more menu items for what this kind of storage has (an S3 storage: share link, properties, versions, bucket) */
+  extra?(entry: RemoteEntry | null, cwd: string): PaneAction[]
+  /** the storage has no permission bits at all (S3): the menu has no Edit Permissions */
+  noPermissions?: boolean
+  /** the name of New Folder in this folder (an S3 storage makes a bucket at its top) */
+  newFolderLabel?(cwd: string): string
+}
+
+/** One more item of a pane's menu. */
+export interface PaneAction {key: string; label: string; icon: ReactNode; disabled?: boolean; onSelect(): void}
+
+/** A menu item with its icon (every menu of the app gives each item one). */
+function MenuItem({icon, children, className, disabled, onClick}: {icon: ReactNode; children: ReactNode; className?: string; disabled?: boolean; onClick(): void}) {
+  return <button role="menuitem" className={className} disabled={disabled} onClick={onClick}><span className="ctx-menu-icon">{icon}</span><span className="ctx-menu-label">{children}</span></button>
 }
 
 export type Side = 'local' | 'remote'
@@ -306,7 +320,7 @@ export function FilePane({side, title, icon, fs, startDir, reloadKey, showHidden
             <span role="cell" className="name">{e.is_dir ? <IconFolder size={16} /> : <IconFile size={16} />}<span>{e.name}</span>{e.is_link && <small className="muted"> {t('→ link')}</small>}</span>
             <span role="cell" className="muted">{formatDate(e.mod_time)}</span>
             <span role="cell" className="muted">{e.is_dir ? '--' : formatBytes(e.size)}</span>
-            <span role="cell" className="muted">{kindOf(e)}</span>
+            <span role="cell" className="muted">{kindOf(e)}{e.class && e.class !== 'STANDARD' ? ' · ' + e.class : ''}</span>
           </div>
         ))}
         {ready && !loading && shown.length === 0 && !error && <div className="empty-hint">{t('This folder is empty.')}</div>}
@@ -317,6 +331,8 @@ export function FilePane({side, title, icon, fs, startDir, reloadKey, showHidden
         const one = targets.length === 1
         const entry = one ? targets[0] : null
         const none = targets.length === 0
+        const ro = !!fs?.readOnly
+        const extra = fs?.extra?.(entry, cwd) ?? []
         return (
           <div className="ctx-menu" role="menu" aria-label={menu.right ? t('Actions') : none ? t('Folder menu') : t('File menu')} style={menu.right ? {right: menu.x, top: menu.y} : {left: menu.x, top: menu.y}}
             onMouseDown={ev => ev.stopPropagation()} onContextMenu={ev => ev.preventDefault()}>
@@ -324,18 +340,22 @@ export function FilePane({side, title, icon, fs, startDir, reloadKey, showHidden
               <OpenWithList apps={menu.apps.list} t={t} onBack={() => setMenu(m => m && {...m, apps: undefined})}
                 onPick={app => act(() => fs!.openWith!(menu.apps!.entry, app.path))} onOther={() => act(() => fs!.openWith!(menu.apps!.entry))} />
             ) : <>
-            <button role="menuitem" disabled={!entry || (!entry.is_dir && !fs?.open)} onClick={() => act(() => openEntry(entry!))}>{t('Open')}</button>
-            <button role="menuitem" disabled={!entry || entry.is_dir || !fs?.openWith} onClick={() => chooseApp(entry!)}>{t('Open with…')}</button>
-            {fs?.edit && <button role="menuitem" disabled={!entry || entry.is_dir} onClick={() => act(() => fs.edit!(entry!))}>{t('Edit and save back')}</button>}
-            <button role="menuitem" disabled={none || !onCopyOut} onClick={() => { setMenu(null); onCopyOut?.(targets.map(x => ({path: x.path, name: x.name, is_dir: x.is_dir}))) }}>{copyLabel ?? t('Copy to target directory')}</button>
-            <button role="menuitem" disabled={!entry} onClick={() => { setMenu(null); setNaming({mode: 'rename', value: entry!.name, err: ''}) }}>{t('Rename')}</button>
-            <button role="menuitem" className="danger-item" disabled={none} onClick={() => { setMenu(null); void remove(targets) }}>{t('Delete')}</button>
-            <button role="menuitem" onClick={() => act(() => load(cwd))}>{t('Refresh')}</button>
-            <button role="menuitem" onClick={() => { setMenu(null); setNaming({mode: 'mkdir', value: '', err: ''}) }}>{t('New Folder')}</button>
-            <button role="menuitem" onClick={() => { setMenu(null); setHidden(h => !h) }}>{hidden ? t('Hide Hidden Files') : t('Show Hidden Files')}</button>
-            <button role="menuitem" disabled={!entry || !fs?.chmod} onClick={() => { setMenu(null); setPerms(entry) }}>{t('Edit Permissions')}</button>
-            <button role="menuitem" disabled={shown.length === 0} onClick={() => { setMenu(null); selectAll() }}>{t('Select All')}</button>
-            <button role="menuitem" className="danger-item" disabled={!onClose} onClick={() => { setMenu(null); onClose?.() }}>{t('Close')}</button>
+            <MenuItem icon={<IconPlay size={14} />} disabled={!entry || (!entry.is_dir && !fs?.open)} onClick={() => act(() => openEntry(entry!))}>{t('Open')}</MenuItem>
+            <MenuItem icon={<IconOpenInTab size={14} />} disabled={!entry || entry.is_dir || !fs?.openWith} onClick={() => chooseApp(entry!)}>{t('Open with…')}</MenuItem>
+            {fs?.edit && !ro && <MenuItem icon={<IconUpload size={14} />} disabled={!entry || entry.is_dir} onClick={() => act(() => fs.edit!(entry!))}>{t('Edit and save back')}</MenuItem>}
+            <MenuItem icon={<IconDownload size={14} />} disabled={none || !onCopyOut} onClick={() => { setMenu(null); onCopyOut?.(targets.map(x => ({path: x.path, name: x.name, is_dir: x.is_dir}))) }}>{copyLabel ?? t('Copy to target directory')}</MenuItem>
+            {!ro && <MenuItem icon={<IconEdit size={14} />} disabled={!entry} onClick={() => { setMenu(null); setNaming({mode: 'rename', value: entry!.name, err: ''}) }}>{t('Rename')}</MenuItem>}
+            {!ro && <><div className="ctx-menu-sep" role="separator" /><MenuItem icon={<IconTrash size={14} />} className="danger-item" disabled={none} onClick={() => { setMenu(null); void remove(targets) }}>{t('Delete')}</MenuItem></>}
+            {extra.length > 0 && <div className="ctx-menu-sep" role="separator" />}
+            {extra.map(a => <MenuItem key={a.key} icon={a.icon} disabled={a.disabled} onClick={() => { setMenu(null); a.onSelect() }}>{a.label}</MenuItem>)}
+            <div className="ctx-menu-sep" role="separator" />
+            <MenuItem icon={<IconRefresh size={14} />} onClick={() => act(() => load(cwd))}>{t('Refresh')}</MenuItem>
+            {!ro && <MenuItem icon={<IconFolderPlus size={14} />} onClick={() => { setMenu(null); setNaming({mode: 'mkdir', value: '', err: ''}) }}>{fs?.newFolderLabel?.(cwd) ?? t('New Folder')}</MenuItem>}
+            <MenuItem icon={hidden ? <IconEyeOff size={14} /> : <IconEye size={14} />} onClick={() => { setMenu(null); setHidden(h => !h) }}>{hidden ? t('Hide Hidden Files') : t('Show Hidden Files')}</MenuItem>
+            {!ro && !fs?.noPermissions && <MenuItem icon={<IconShield size={14} />} disabled={!entry || !fs?.chmod} onClick={() => { setMenu(null); setPerms(entry) }}>{t('Edit Permissions')}</MenuItem>}
+            <MenuItem icon={<IconCheck size={14} />} disabled={shown.length === 0} onClick={() => { setMenu(null); selectAll() }}>{t('Select All')}</MenuItem>
+            <div className="ctx-menu-sep" role="separator" />
+            <MenuItem icon={<IconClose size={14} />} className="danger-item" disabled={!onClose} onClick={() => { setMenu(null); onClose?.() }}>{t('Close')}</MenuItem>
             </>}
           </div>
         )

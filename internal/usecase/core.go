@@ -117,6 +117,7 @@ type Core struct {
 	OpenSerial     SerialOpener
 	OpenTelnet     TelnetOpener
 	OpenFTP        FTPOpener
+	OpenS3         S3Opener
 	OpenRDP        RDPLauncher
 	OpenMosh       MoshOpener
 	StartVNC       VNCBridgeStarter
@@ -155,6 +156,7 @@ type Options struct {
 	OpenSerial     SerialOpener
 	OpenTelnet     TelnetOpener
 	OpenFTP        FTPOpener
+	OpenS3         S3Opener
 	OpenRDP        RDPLauncher
 	OpenMosh       MoshOpener
 	StartVNC       VNCBridgeStarter
@@ -177,7 +179,7 @@ func NewCore(dir string, opt Options) (*Core, error) {
 	}
 	c := &Core{CacheDir: opt.CacheDir, Dir: dir, DataDir: filepath.Join(dir, "data"), SyncDir: filepath.Join(dir, "sync"), emit: opt.Emit,
 		Store: opt.Store, Vault: opt.Vault, prompts: newPrompter(), authPrompts: newAuthPrompter(), OpenRemoteFS: opt.OpenRemoteFS,
-		OpenLocalShell: opt.OpenLocalShell, OpenSerial: opt.OpenSerial, OpenTelnet: opt.OpenTelnet, OpenFTP: opt.OpenFTP, OpenRDP: opt.OpenRDP, OpenMosh: opt.OpenMosh, StartVNC: opt.StartVNC, ListSerial: opt.ListSerial, Activity: opt.Activity,
+		OpenLocalShell: opt.OpenLocalShell, OpenSerial: opt.OpenSerial, OpenTelnet: opt.OpenTelnet, OpenFTP: opt.OpenFTP, OpenS3: opt.OpenS3, OpenRDP: opt.OpenRDP, OpenMosh: opt.OpenMosh, StartVNC: opt.StartVNC, ListSerial: opt.ListSerial, Activity: opt.Activity,
 		Agents: opt.Agents, NewCustomAgent: opt.NewCustomAgent, ToolGateway: opt.ToolGateway, MCP: opt.MCP, Kube: opt.Kube}
 	if c.emit == nil {
 		c.emit = func(string, ...any) {}

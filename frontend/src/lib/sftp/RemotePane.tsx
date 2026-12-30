@@ -4,14 +4,16 @@ import {useT} from '../i18n'
 import {errMsg} from '../util'
 import {useConfirm} from '../ui/Confirm'
 import {useToast} from '../ui/Toast'
-import {IconFolder} from '../ui/Icons'
+import {IconBucket, IconFolder} from '../ui/Icons'
 import {OsIcon} from '../ui/OsIcon'
 import {joinPath} from './format'
 import {hostLabel, LOCAL_HOST, LOCAL_HOST_ID, localPaneFs} from './localFs'
 import {FilePane, PaneFs, PaneState, DragPayload, Item} from './FilePane'
 import {remoteFs, watchEdits} from './remoteFs'
+import {isS3, s3Fs, S3_PREFIX} from './s3Fs'
+import {S3Dialogs, type S3Dialog} from './S3Dialogs'
 import {AuthPrompt} from '../ui/AuthPrompt'
-import type {AuthChallenge, EditEvent, Host, HostKeyPrompt} from '../types'
+import type {AuthChallenge, EditEvent, Host, HostKeyPrompt, S3Conn} from '../types'
 
 export interface RemoteHost {id: string; label: string}
 let seq = 0
@@ -64,6 +66,12 @@ export function RemotePane({host, startPath, hosts, onHost, onNewTab, tabsLead, 
   const [picking, setPicking] = useState(false)
   const [filter, setFilter] = useState('')
   const [fs, setFs] = useState<PaneFs | null>(null)
+  // an S3 storage: its menu items open these dialogs; a change made in one re-reads the folder
+  const [s3dlg, setS3dlg] = useState<S3Dialog | null>(null)
+  const [s3ro, setS3ro] = useState(false)
+  const [bump, setBump] = useState(0)
+  const [storages, setStorages] = useState<S3Conn[]>([])
+  useEffect(() => { if (picking || !host) void be.s3Conns.list().then(setStorages, () => setStorages([])) }, [be, picking, host])
   // the folder to open first: the one asked for when it can be listed, else the home folder
   const [start, setStart] = useState('')
   useEffect(() => {
@@ -109,7 +117,8 @@ export function RemotePane({host, startPath, hosts, onHost, onNewTab, tabsLead, 
         setPrompt(null)
         setAuth(null)
         const s = info.sid
-        setFs(remoteFs(be, t, s, edited.current))
+        setS3ro(!!info.read_only)
+        setFs(info.kind === 's3' ? s3Fs(be, t, s, edited.current, !!info.read_only, setS3dlg) : remoteFs(be, t, s, edited.current))
         setHome(info.home || '/')
         setState('ready')
         onSession(s)
@@ -137,6 +146,7 @@ export function RemotePane({host, startPath, hosts, onHost, onNewTab, tabsLead, 
   }
 
   const matching = useMemo(() => hosts.filter(h => (h.label + ' ' + h.hostname).toLowerCase().includes(filter.trim().toLowerCase())), [hosts, filter])
+  const matchingS3 = useMemo(() => storages.filter(c => (c.label + ' ' + (c.endpoint ?? '') + ' ' + (c.bucket ?? '')).toLowerCase().includes(filter.trim().toLowerCase())), [storages, filter])
   const showLocal = ('this computer local ' + hostLabel(LOCAL_HOST)).includes(filter.trim().toLowerCase())
   const choose = (r: RemoteHost) => { setPicking(false); setFilter(''); if (host && onNewTab) onNewTab(r); else onHost(r) }
 
@@ -160,7 +170,12 @@ export function RemotePane({host, startPath, hosts, onHost, onNewTab, tabsLead, 
             <OsIcon os={h.os} size={18} /><span>{h.label} (FTP)</span><small className="muted">{h.ftp_security ? 'FTPS' : t('Not encrypted')} · {h.hostname}:{h.ftp_port || 21}</small>
           </button>
         ))}
-        {matching.length === 0 && (hosts.length ? !showLocal && <div className="muted">{t('No host matches.')}</div> : <div className="muted">{t('No saved hosts yet. Add one in Hosts first.')}</div>)}
+        {matchingS3.map(c => (
+          <button key={S3_PREFIX + c.id} aria-label={t('Open {name}', {name: c.label + ' (S3)'})} onClick={() => choose({id: S3_PREFIX + c.id, label: c.label})}>
+            <IconBucket size={18} /><span>{c.label}</span><small className="muted">S3 · {c.endpoint || 's3.amazonaws.com'}{c.bucket ? ' / ' + c.bucket : ''}{c.read_only ? ' · ' + t('read-only') : ''}</small>
+          </button>
+        ))}
+        {matching.length === 0 && matchingS3.length === 0 && (hosts.length || storages.length ? !showLocal && <div className="muted">{t('No host matches.')}</div> : <div className="muted">{t('No saved hosts yet. Add one in Hosts first.')}</div>)}
       </div>
       <button onClick={() => { setPicking(false); setFilter('') }}>{t('Cancel')}</button>
     </div>
@@ -185,8 +200,9 @@ export function RemotePane({host, startPath, hosts, onHost, onNewTab, tabsLead, 
 
   return (
     <div className="rpane" style={hidden ? {display: 'none'} : undefined}>
-      <FilePane side="remote" title={hostLabel(host)} icon={isLocal ? <IconFolder size={16} /> : <OsIcon os={hosts.find(x => x.id === host.id.replace(/^ftp:/, ''))?.os} size={16} />} fs={fs} startDir={start} reloadKey={reloadKey} showHiddenDefault={!isLocal}
+      <FilePane side="remote" title={hostLabel(host)} icon={isLocal ? <IconFolder size={16} /> : isS3(host.id) ? <IconBucket size={16} /> : <OsIcon os={hosts.find(x => x.id === host.id.replace(/^ftp:/, ''))?.os} size={16} />} fs={fs} startDir={start} reloadKey={reloadKey + bump} showHiddenDefault={!isLocal}
         onState={onState} onDropEntry={onDropEntry} onCopyOut={onCopyOut} copyLabel={isLocal ? t('Copy to Local') : t('Download')} onClose={() => onHost(null)} onAdd={() => setPicking(true)} lead={tabsLead?.(() => setPicking(true))} />
+      <S3Dialogs sid={sid.current} dialog={s3dlg} readOnly={s3ro} onClose={() => setS3dlg(null)} onChanged={() => setBump(b => b + 1)} />
       {picking && <div className="overlay" role="dialog" aria-label={t('Select host')}><div className="card">{picker}</div></div>}
       {state === 'connecting' && !prompt && !auth && <div className="banner info">{t('Connecting to {name}…', {name: hostLabel(host)})}</div>}
       <AuthPrompt challenge={auth?.c ?? null} promptKey={auth?.key ?? ''} onDone={() => setAuth(null)} onError={setClosedReason} />

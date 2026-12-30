@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS} from '../lib/settings/defaults'
 import {k8sApi, makeK8s, type K8sFake} from './fakeK8s'
 import type {ServerUsers, UserKey, DockerObjects, ExecRun, ServerBackup, ServerClock, ServerIncident, ServerCerts, ServerCleanup, ServerContainers, ServerFleetHost, ServerFolder, ServerSchedule, ServerAudit, ServerFleetResult, ServerUpgrade, ServerLogin, ServerSecurity, ServerSystem, ServerUpdates, ServerWeb, ServerWebResult, WebSiteFile, ServerOverview, ServerPorts, ServerProcess, ServerUnit, SSHLink, VaultHealth, ActivityEntry, KnownHost, QueueJob, RemoteEntry, SyncDiff, TransferResult, ConnectionTest, ForwardStatus, Group, Host, Identity, PortForward, Settings, Snippet, VaultStatus,
   OpenApp, CacheReport, AiCommandCheck, AiModelList, AiPreview, AiProvider, AiReply, AiSessionState, AiSettings, McpImportItem, McpServer, McpTool, Cluster, ClusterPreview,
-  RedisInfo, RedisOverview, RedisKeyRow, RedisValue, RedisNode, RedisConn, RedisKeyData} from '../lib/types'
+  RedisInfo, RedisOverview, RedisKeyRow, RedisValue, RedisNode, RedisConn, RedisKeyData, S3Conn, S3ObjectInfo, S3Version, S3BucketInfo} from '../lib/types'
 
 export interface Fake extends Backend {
   state: {
@@ -106,6 +106,12 @@ export interface Fake extends Backend {
     /** what redisConns.test answers; a non-empty redisConnTestError makes it fail instead */
     redisConnTestInfo: RedisInfo
     redisConnTestError: string
+    /** saved S3 storages; s3TestBuckets is what s3Conns.test answers, a non-empty s3TestError makes it fail */
+    s3Conns: S3Conn[]
+    s3TestBuckets: string[]
+    s3TestError: string
+    /** what the S3 calls of an open storage answer */
+    s3: {info: S3ObjectInfo; versions: S3Version[]; bucket: S3BucketInfo}
     /** the AI assistant */
     ai: {
       providers: AiProvider[]
@@ -282,6 +288,17 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
     redisConnOpenInfo: {mode: 'standalone', version: '7.2.0', role: 'master'},
     redisConnTestInfo: {mode: 'standalone', version: '7.2.0', role: 'master'},
     redisConnTestError: '',
+    s3Conns: [],
+    s3TestBuckets: ['backups', 'web'],
+    s3TestError: '',
+    s3: {
+      info: {path: '/web/index.html', size: 11, mod_time: '2026-12-01T10:00:00Z', etag: '"abc"', content_type: 'text/html', cache_control: '', class: 'STANDARD', metadata: {owner: 'ops'}, tags: {team: 'web'}},
+      versions: [
+        {version_id: 'v2', size: 11, mod_time: '2026-12-01T10:00:00Z', etag: '"abc"', is_latest: true, delete_marker: false},
+        {version_id: 'v1', size: 9, mod_time: '2026-11-01T10:00:00Z', etag: '"old"', is_latest: false, delete_marker: false},
+      ],
+      bucket: {name: 'web', region: 'eu-west-1', versioning: 'Enabled', policy: '', public: false, lifecycle: '', cors: '', objects: -1},
+    },
     ai: {
       providers: [{id: 'claude', name: 'Claude Code', status: {state: 'ready', version: '2.1.0', detail: '', hint: ''}, enabled: true, default: true, model: '', supports_mcp: true, supports_images: true, custom: false}],
       models: {claude: {models: [{id: '', name: 'Default (CLI decides)'}, {id: 'opus', name: 'Opus 5.5'}, {id: 'sonnet', name: 'Sonnet 5.5'}], error: '', can_list: true}},
@@ -406,6 +423,9 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
         for (let grew = true; grew;) { grew = false; for (const g of state.groups) if (g.parent_id && gone.has(g.parent_id) && !gone.has(g.id)) { gone.add(g.id); grew = true } }
         state.groups = state.groups.filter(g => !gone.has(g.id))
         state.hosts = state.hosts.filter(h => !gone.has(h.group_id ?? ""))
+        // like the store: the records of the other pages stay, out of any group
+        const out = <T extends {group_id?: string}>(xs: T[]) => xs.map(x => (x.group_id && gone.has(x.group_id) ? {...x, group_id: undefined} : x))
+        state.clusters = out(state.clusters); state.redisConns = out(state.redisConns); state.s3Conns = out(state.s3Conns)
       },
       listHosts: async () => [...state.hosts],
       saveHost: async h => {
@@ -418,21 +438,21 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       setFtpPassword: async (i, pw) => { rec('hosts.setFtpPassword', i, pw) },
       openRdp: async i => { rec('hosts.openRdp', i); if (state.server.failAction) throw new Error(state.server.failAction) },
       environments: async () => {
-        const use = new Map<string, {name: string; hosts: number; clusters: number; redis: number}>()
-        const add = (env: string | undefined, k: 'hosts' | 'clusters' | 'redis') => {
+        const use = new Map<string, {name: string; hosts: number; clusters: number; redis: number; s3: number}>()
+        const add = (env: string | undefined, k: 'hosts' | 'clusters' | 'redis' | 's3') => {
           if (!env || ['dev', 'staging', 'prod'].includes(env)) return
-          if (!use.has(env)) use.set(env, {name: env, hosts: 0, clusters: 0, redis: 0})
+          if (!use.has(env)) use.set(env, {name: env, hosts: 0, clusters: 0, redis: 0, s3: 0})
           use.get(env)![k]++
         }
         state.hosts.forEach(x => add(x.env, 'hosts')); state.clusters.forEach(x => add(x.env, 'clusters'))
-        state.redisConns.forEach(x => add(x.env, 'redis'))
+        state.redisConns.forEach(x => add(x.env, 'redis')); state.s3Conns.forEach(x => add(x.env, 's3'))
         return [...use.values()].sort((a, b) => a.name.localeCompare(b.name))
       },
       renameEnv: async (from, to) => {
         rec('hosts.renameEnv', from, to)
         if (!from || ['dev', 'staging', 'prod'].includes(from)) throw new Error(`"${from}" is not a custom environment`)
         let n = 0
-        for (const l of [state.hosts, state.clusters, state.redisConns] as {env?: string}[][]) for (const x of l) if (x.env === from) { x.env = to || undefined; n++ }
+        for (const l of [state.hosts, state.clusters, state.redisConns, state.s3Conns] as {env?: string}[][]) for (const x of l) if (x.env === from) { x.env = to || undefined; n++ }
         return n
       },
     },
@@ -488,7 +508,11 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       close: async s => { rec('vnc.close', s) },
     },
     sftp: {
-      open: async (h, k) => { rec('sftp.open', h, k); return {sid: id('sf'), home: '/', host: state.hosts.find(x => x.id === h)?.label ?? 'host'} },
+      open: async (h, k) => {
+        rec('sftp.open', h, k)
+        if (h.startsWith('s3:')) { const c = state.s3Conns.find(x => 's3:' + x.id === h); return {sid: id('sf'), home: c?.bucket ? '/' + c.bucket : '/', host: c?.label ?? 's3', kind: 's3', read_only: !!c?.read_only} }
+        return {sid: id('sf'), home: '/', host: state.hosts.find(x => x.id === h)?.label ?? 'host'}
+      },
       list: async (s, dir) => {
         rec('sftp.list', s, dir)
         if (!state.remote[dir]?.dir) throw 'no such directory: ' + dir
@@ -573,6 +597,14 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       editStart: async (s, r, l) => { rec('sftp.editStart', s, r, l) },
       editPush: async (s, r, f) => { rec('sftp.editPush', s, r, f) },
       editStop: async (s, r) => { rec('sftp.editStop', s, r) },
+      s3Presign: async (s, p, n) => { rec('sftp.s3Presign', s, p, n); return `https://s3.example.com${p}?X-Amz-Expires=${n}&X-Amz-Signature=x` },
+      s3ObjectInfo: async (s, p) => { rec('sftp.s3ObjectInfo', s, p); return {...state.s3.info, path: p} },
+      s3SetObjectInfo: async (s, p, e) => { rec('sftp.s3SetObjectInfo', s, p, e); state.s3.info = {...state.s3.info, ...e} },
+      s3Versions: async (s, p) => { rec('sftp.s3Versions', s, p); return state.s3.versions },
+      s3RestoreVersion: async (s, p, v) => { rec('sftp.s3RestoreVersion', s, p, v) },
+      s3DeleteVersion: async (s, p, v) => { rec('sftp.s3DeleteVersion', s, p, v); state.s3.versions = state.s3.versions.filter(x => x.version_id !== v) },
+      s3BucketInfo: async (s, p) => { rec('sftp.s3BucketInfo', s, p); return state.s3.bucket },
+      s3SetVersioning: async (s, p, on) => { rec('sftp.s3SetVersioning', s, p, on); state.s3.bucket = {...state.s3.bucket, versioning: on ? 'Enabled' : 'Suspended'} },
     },
     assistant: {
       providers: async () => (state.ai.checking-- > 0 ? state.ai.providers.map(p => ({...p, status: {...p.status, state: '' as const}})) : state.ai.providers.map(p => ({...p}))),
@@ -1107,6 +1139,23 @@ export function makeFake(init: Partial<Fake['state']> = {}): Fake {
       remove: async i => { rec('redisConns.remove', i); state.redisConns = state.redisConns.filter(c => c.id !== i) },
       open: async i => { rec('redisConns.open', i); if (state.server.openError) throw state.server.openError; return {sid: 'redisconn1', info: state.redisConnOpenInfo} },
       test: async c => { rec('redisConns.test', c); if (state.redisConnTestError) throw state.redisConnTestError; return state.redisConnTestInfo },
+    },
+    s3Conns: {
+      list: async () => [...state.s3Conns].sort((a, b) => a.label.localeCompare(b.label)),
+      add: async c => {
+        rec('s3Conns.add', c)
+        if (!c.label.trim()) throw 'a name is required'
+        const now = '2026-12-30T10:00:00Z'
+        const {secret_key: _s, ...rest} = c
+        return upsert(state.s3Conns, {...rest, created_at: now, updated_at: now} as S3Conn, 's3')
+      },
+      update: async (i, c) => {
+        rec('s3Conns.update', i, c)
+        const {secret_key: _s, ...rest} = c
+        return upsert(state.s3Conns, {...state.s3Conns.find(x => x.id === i)!, ...rest} as S3Conn, 's3')
+      },
+      remove: async i => { rec('s3Conns.remove', i); state.s3Conns = state.s3Conns.filter(c => c.id !== i) },
+      test: async (i, c) => { rec('s3Conns.test', i, c); if (state.s3TestError) throw state.s3TestError; return {buckets: state.s3TestBuckets} },
     },
     system: {
       isFullscreen: async () => false,

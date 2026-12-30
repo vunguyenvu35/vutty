@@ -81,4 +81,7 @@ export const IconChevronUp = (p: P) => <Icon {...p}><path d="m6 15 6-6 6 6" /></
 export const IconStop = (p: P) => <Icon {...p}><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></Icon>
 export const IconSort = (p: P) => <Icon {...p}><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" /></Icon>
 export const IconMore = (p: P) => <Icon {...p} strokeWidth="0" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></Icon>
+export const IconBucket = (p: P) => <Icon {...p}><ellipse cx="12" cy="6" rx="8" ry="2.5" /><path d="M4 6l1.6 12.2c.2 1.6 3 2.8 6.4 2.8s6.2-1.2 6.4-2.8L20 6" /></Icon>
+export const IconLink = (p: P) => <Icon {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Icon>
+export const IconInfo = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Icon>
 export const IconDatabase = (p: P) => <Icon {...p}><path d="M12 3 4 6.5v4L12 14l8-3.5v-4z" /><path d="M4 11.5l8 3.5 8-3.5M4 16l8 3.5 8-3.5" /></Icon>

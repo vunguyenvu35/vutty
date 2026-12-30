@@ -58,7 +58,7 @@ function RedisConnAddInner({groups, onClose, onSaved, onGroupCreated, onDiscardD
   const [password, setPassword] = useState('') // never kept in a draft
   const [tls, setTls] = useState(d?.tls ?? false)
   const [db, setDb] = useState(d?.db ?? 0)
-  useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
+  const dirty = useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -70,12 +70,12 @@ function RedisConnAddInner({groups, onClose, onSaved, onGroupCreated, onDiscardD
     try { const c = await be.redisConns.add(input); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
-    <SidePanel title={t('Add connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Add')}</button></>}>
+    <SidePanel dirty={dirty} title={t('Add connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Add')}</button></>}>
       {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} placeholder={t('Name')} autoFocus />
         <EnvPicker value={env} onChange={setEnv} />
-        <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
+        <GroupPicker groups={groups} kind="redis" value={groupId} onChange={setGroupId} onCreated={onGroupCreated} saveLabel={t('Add')} />
       </Section>
       <Section title={t('Connection')}>
         <label>{t('Address(es) (host:port, comma-separated for a cluster’s seed nodes)')}<input value={addresses} onChange={e => setAddresses(e.target.value)} placeholder="127.0.0.1:6379, 127.0.0.1:6380" /></label>
@@ -111,7 +111,7 @@ function RedisConnEditInner({conn, groups, onClose, onSaved, onGroupCreated, onD
   const [password, setPassword] = useState('') // never kept in a draft
   const [tls, setTls] = useState(d?.tls ?? !!conn.tls)
   const [db, setDb] = useState(d?.db ?? conn.db ?? 0)
-  useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
+  const dirty = useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -123,12 +123,12 @@ function RedisConnEditInner({conn, groups, onClose, onSaved, onGroupCreated, onD
     try { const c = await be.redisConns.update(conn.id, input); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
-    <SidePanel title={t('Edit connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Save')}</button></>}>
+    <SidePanel dirty={dirty} title={t('Edit connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Save')}</button></>}>
       {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
         <EnvPicker value={env} onChange={setEnv} />
-        <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
+        <GroupPicker groups={groups} kind="redis" value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
       </Section>
       <Section title={t('Connection')}>
         <label>{t('Address(es) (host:port, comma-separated for a cluster’s seed nodes)')}<input value={addresses} onChange={e => setAddresses(e.target.value)} /></label>

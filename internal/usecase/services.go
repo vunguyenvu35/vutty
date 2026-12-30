@@ -31,6 +31,7 @@ type Services struct {
 	Server    *ServerService
 	Cluster   *ClusterService
 	RedisConn *RedisConnService
+	S3Conn    *S3ConnService
 	Vnc       *VncService
 }
 
@@ -63,6 +64,7 @@ func New(core *Core) *Services {
 		Server:    server,
 		Cluster:   NewClusterService(core, server),
 		RedisConn: NewRedisConnService(core, server),
+		S3Conn:    NewS3ConnService(core),
 		Vnc:       NewVncService(core),
 	}
 }

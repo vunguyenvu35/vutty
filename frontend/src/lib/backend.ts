@@ -1,6 +1,6 @@
 import {createContext, useContext} from 'react'
 import {t} from './i18n'
-import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession, EnvUsage} from './types'
+import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession, S3Conn, S3ConnInput, S3TestResult, S3ObjectInfo, S3ObjectEdit, S3Version, S3BucketInfo, EnvUsage} from './types'
 import type {ServerUsers, UserKey, DockerInspect, DockerObjects, DockerStat, ExecRun, ExecSpec, InventoryOptions, SSHLink, VaultHealth, 
   CacheReport, ConnectionTest, ExportReport, ForwardStatus, Group, Host, HostFilter, Identity, ImportReport, PortForward, Settings,
   ActivityEntry, KnownHost, OpenApp, QueueJob, QueueSpec, RemoteEntry, SftpInfo, SyncDiff, Snippet, SyncStatus, TransferResult, VaultStatus,
@@ -156,6 +156,16 @@ export interface Backend {
     /** Saves the edited file now; force replaces a file that changed on the server meanwhile. */
     editPush(sid: string, remotePath: string, force: boolean): Promise<void>
     editStop(sid: string, remotePath: string): Promise<void>
+    /** S3 storages only: a link that downloads the object with no key, valid for the given seconds (1 minute to 7 days) */
+    s3Presign(sid: string, path: string, seconds: number): Promise<string>
+    s3ObjectInfo(sid: string, path: string): Promise<S3ObjectInfo>
+    s3SetObjectInfo(sid: string, path: string, edit: S3ObjectEdit): Promise<void>
+    s3Versions(sid: string, path: string): Promise<S3Version[]>
+    s3RestoreVersion(sid: string, path: string, versionId: string): Promise<void>
+    s3DeleteVersion(sid: string, path: string, versionId: string): Promise<void>
+    /** the bucket the path is in */
+    s3BucketInfo(sid: string, path: string): Promise<S3BucketInfo>
+    s3SetVersioning(sid: string, path: string, on: boolean): Promise<void>
   }
   serial: {
     ports(): Promise<string[]>
@@ -476,6 +486,15 @@ export interface Backend {
     /** dials the address(es) of c directly, with nothing saved: "Test connection" on the Add/Edit form */
     test(c: RedisConnInput): Promise<RedisInfo>
   }
+  /** Saved S3 storages (S3, R2, MinIO…); one opens in the file screen as the host `s3:<id>` (sftp.open). */
+  s3Conns: {
+    list(): Promise<S3Conn[]>
+    add(c: S3ConnInput): Promise<S3Conn>
+    update(id: string, c: S3ConnInput): Promise<S3Conn>
+    remove(id: string): Promise<void>
+    /** connects with what the form holds; id is the storage being edited ('' for a new one), whose saved secret key an empty one means */
+    test(id: string, c: S3ConnInput): Promise<S3TestResult>
+  }
   system: {
     pickFile(title: string): Promise<string>
     /** a picture on this computer as a data: URL (the terminal background) */
@@ -655,6 +674,14 @@ export function wailsBackend(): Backend {
       editStart: (s, r, l) => u('SftpService', 'EditStart', s, r, l),
       editPush: (s, r, f) => u('SftpService', 'EditPush', s, r, f),
       editStop: (s, r) => u('SftpService', 'EditStop', s, r),
+      s3Presign: (s, p, n) => u('SftpService', 'S3Presign', s, p, n),
+      s3ObjectInfo: async (s, p) => { const r = await u<S3ObjectInfo>('SftpService', 'S3ObjectInfo', s, p); return {...r, metadata: r.metadata ?? {}, tags: r.tags ?? {}} },
+      s3SetObjectInfo: (s, p, e) => u('SftpService', 'S3SetObjectInfo', s, p, e),
+      s3Versions: async (s, p) => (await u<S3Version[]>('SftpService', 'S3Versions', s, p)) ?? [],
+      s3RestoreVersion: (s, p, v) => u('SftpService', 'S3RestoreVersion', s, p, v),
+      s3DeleteVersion: (s, p, v) => u('SftpService', 'S3DeleteVersion', s, p, v),
+      s3BucketInfo: (s, p) => u('SftpService', 'S3BucketInfo', s, p),
+      s3SetVersioning: (s, p, on) => u('SftpService', 'S3SetVersioning', s, p, on),
     },
     knownHosts: {
       list: async () => (await call<KnownHost[]>('usecase', 'KnownHostsService', 'List')) ?? [],
@@ -901,6 +928,13 @@ export function wailsBackend(): Backend {
       remove: id => u('RedisConnService', 'Delete', id),
       open: id => u('RedisConnService', 'Open', id),
       test: c => u('RedisConnService', 'Test', c),
+    },
+    s3Conns: {
+      list: async () => (await u<S3Conn[]>('S3ConnService', 'List')) ?? [],
+      add: c => u('S3ConnService', 'Add', c),
+      update: (id, c) => u('S3ConnService', 'Update', id, c),
+      remove: id => u('S3ConnService', 'Delete', id),
+      test: async (id, c) => { const r = await u<S3TestResult>('S3ConnService', 'Test', id, c); return {buckets: r?.buckets ?? []} },
     },
     system: {
       setMenuShortcuts: s => call('app', 'SystemService', 'SetMenuShortcuts', s),

@@ -1,15 +1,19 @@
-/** a custom environment and how many records of each kind are in it (HostService.Environments) */
-export interface EnvUsage {name: string; hosts: number; clusters: number; redis: number}
-
 /** '' (none), one of the three built-in names, or a short name the user typed (uat, qa, prod-eu…); only 'prod' gets the production safeguards */
+/** a custom environment and how many records of each kind are in it (HostService.Environments) */
+export interface EnvUsage {name: string; hosts: number; clusters: number; redis: number; s3: number}
+
 export type Env = '' | 'dev' | 'staging' | 'prod' | (string & {})
 export type AuthType = 'key' | 'password' | 'agent'
 export type ForwardType = 'local' | 'remote' | 'dynamic'
+
+/** the page a group belongs to: '' (or missing) is the Hosts page; each page has groups of its own */
+export type GroupKind = '' | 'k8s' | 'redis' | 's3'
 
 export interface Group {
   id: string
   name: string
   parent_id?: string
+  kind?: GroupKind
   color?: string
   sort_order: number
 }
@@ -305,12 +309,17 @@ export interface RemoteEntry {
   mod_time: string
   is_dir: boolean
   is_link: boolean
+  /** storage class of an object in an S3 storage */
+  class?: string
 }
 
 export interface SftpInfo {
   sid: string
   home: string
   host: string
+  /** sftp, ftp or s3: what the storage can do (S3 has no permissions, and has share links) */
+  kind?: 'sftp' | 'ftp' | 's3'
+  read_only?: boolean
 }
 
 /** A machine whose host key was trusted (a line of known_hosts). */
@@ -1023,4 +1032,45 @@ export interface ServerIncident {
   has_docker: boolean
   /** there were more events than are shown */
   truncated: boolean
+}
+
+/** S3 providers the form knows; custom is any other S3-compatible service */
+export type S3Provider = '' | 'aws' | 'r2' | 'minio' | 'wasabi' | 'spaces' | 'b2' | 'custom'
+/** An object storage that speaks S3, browsed in the file screen like a host (opened as `s3:<id>`). The secret key stays in the vault. */
+export interface S3Conn {
+  id: string
+  label: string
+  group_id?: string
+  env?: Env
+  provider?: S3Provider
+  /** host[:port]; empty is Amazon S3 */
+  endpoint?: string
+  region?: string
+  access_key?: string
+  /** the keys come from this profile of ~/.aws/credentials instead */
+  profile?: string
+  insecure?: boolean
+  path_style?: boolean
+  /** the only bucket shown */
+  bucket?: string
+  /** reached through this host's SSH connection */
+  via_host_id?: string
+  read_only?: boolean
+  created_at: string
+  updated_at: string
+}
+/** `secret_key` is only ever sent, never returned: empty on Update keeps the saved one. */
+export interface S3ConnInput {
+  label: string; group_id: string; env: Env; provider: S3Provider; endpoint: string; region: string; access_key: string; secret_key: string
+  profile: string; insecure: boolean; path_style: boolean; bucket: string; via_host_id: string; read_only: boolean
+}
+export interface S3TestResult {buckets: string[]}
+export interface S3ObjectInfo {
+  path: string; size: number; mod_time: string; etag: string; content_type: string; cache_control: string; class: string
+  version_id?: string; metadata: Record<string, string>; tags: Record<string, string>
+}
+export interface S3ObjectEdit {content_type: string; cache_control: string; metadata: Record<string, string>; tags: Record<string, string>}
+export interface S3Version {version_id: string; size: number; mod_time: string; etag: string; is_latest: boolean; delete_marker: boolean}
+export interface S3BucketInfo {
+  name: string; region: string; versioning: '' | 'Enabled' | 'Suspended'; policy: string; public: boolean; lifecycle: string; cors: string; objects: number
 }

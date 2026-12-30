@@ -49,17 +49,21 @@ export function useDraft<T>(key: string | null): Draft<T> {
 
 /**
  * Keeps `value` (the fields of the form, secrets left out) as the draft while it is typed. A form that is still as it opened
- * keeps no draft; one that was given back a draft keeps it until it is saved or discarded.
+ * keeps no draft; one that was given back a draft keeps it until it is saved or discarded. Returns whether the form holds
+ * changes that are not saved (it differs from how it opened, or it was given back a draft), for the panel to say so.
  */
-export function useKeepDraft<T>(d: Draft<T>, value: T) {
+export function useKeepDraft<T>(d: Draft<T>, value: T): boolean {
   const json = JSON.stringify(value)
   const restored = d.saved !== undefined
+  const opened = useRef<string | null>(null)
+  if (opened.current === null) opened.current = json
   useEffect(() => {
     if (!d.key || d.finished.current) return
     if (d.baseline.current === null) { d.baseline.current = restored ? '' : json; return }
     if (json === d.baseline.current) clearDraft(d.key)
     else writeDraft(d.key, JSON.parse(json))
   }, [d.key, d.baseline, d.finished, json, restored])
+  return restored || json !== opened.current
 }
 
 /** A key that changes to start a form over (after "Discard draft"): give it to the inner form as its React key. */

@@ -7,7 +7,7 @@ import {Select} from '../ui/Select'
 import {errMsg} from '../util'
 import {IconUpload} from '../ui/Icons'
 import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
-import type {Cluster, ClusterPreview, Env, Group, KubeContext} from '../types'
+import type {Cluster, ClusterPreview, Env, Group, GroupKind, KubeContext} from '../types'
 
 /** how a kubeconfig signs in, in words */
 function authText(t: ReturnType<typeof useT>, c: KubeContext): string {
@@ -109,8 +109,9 @@ const NEW_GROUP = '\u0000new-group'
 /**
  * The group of a cluster (or any other entity with a group_id): the groups that exist, and "New group…", which asks for a
  * name and makes the group right here (so the first group does not need another page). Exported for reuse (e.g. RedisConnForm).
+ * `groups` are the groups of one page and `kind` is that page: a group made here belongs to it.
  */
-export function GroupPicker({groups, value, onChange, onCreated}: {groups: Group[]; value: string; onChange(id: string): void; onCreated?(g: Group): void}) {
+export function GroupPicker({groups, kind, value, onChange, onCreated, saveLabel}: {groups: Group[]; kind: GroupKind; value: string; onChange(id: string): void; onCreated?(g: Group): void; /** the name of the form's button that saves (Save, Add…): a group made here waits for it */ saveLabel?: string}) {
   const be = useBackend()
   const t = useT()
   const [made, setMade] = useState<Group[]>([])
@@ -123,7 +124,7 @@ export function GroupPicker({groups, value, onChange, onCreated}: {groups: Group
     const n = name.trim()
     if (!n) { setErr(t('A group needs a name.')); return }
     try {
-      const g = await be.hosts.saveGroup({name: n})
+      const g = await be.hosts.saveGroup({name: n, kind})
       setMade(m => [...m, g])
       onChange(g.id)
       onCreated?.(g)
@@ -141,6 +142,9 @@ export function GroupPicker({groups, value, onChange, onCreated}: {groups: Group
           <button onClick={() => void create()}>{t('Create')}</button>
           <button onClick={cancel}>{t('Cancel')}</button>
         </div>
+      )}
+      {!adding && made.some(g => g.id === value) && (
+        <div className="save-hint" role="status">{t('Group "{name}" is created. Press {button} to put this in it.', {name: all.find(g => g.id === value)?.name ?? '', button: saveLabel ?? t('Save')})}</div>
       )}
       {err && <div className="error" role="alert">{err}</div>}
     </>
@@ -179,7 +183,7 @@ function ClusterAddInner({groups, replace, onClose, onSaved, onGroupCreated, onD
   const [env, setEnv] = useState<Env>(d?.env ?? '')
   const [groupId, setGroupId] = useState(d?.groupId ?? '')
   const [namespace, setNamespace] = useState(d?.namespace ?? '')
-  useKeepDraft<ClusterDraft>(draft, {path: read?.path ?? '', choice, label, env, groupId, namespace})
+  const dirty = useKeepDraft<ClusterDraft>(draft, {path: read?.path ?? '', choice, label, env, groupId, namespace})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const preview = read?.preview
@@ -204,7 +208,7 @@ function ClusterAddInner({groups, replace, onClose, onSaved, onGroupCreated, onD
     } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
-    <SidePanel title={replace ? t('Replace the kubeconfig of {name}', {name: replace.label}) : t('Add cluster')} onClose={onClose}
+    <SidePanel dirty={dirty} title={replace ? t('Replace the kubeconfig of {name}', {name: replace.label}) : t('Add cluster')} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={!chosen || busy} onClick={() => void save()}>{replace ? t('Replace') : t('Add')}</button></>}>
       {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('Kubeconfig')}>
@@ -220,7 +224,7 @@ function ClusterAddInner({groups, replace, onClose, onSaved, onGroupCreated, onD
         <Section title={t('General')}>
           <input aria-label={t('Cluster name')} value={label} onChange={e => setLabel(e.target.value)} placeholder={chosen.cluster} />
           <EnvPicker value={env} onChange={setEnv} />
-          <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
+          <GroupPicker groups={groups} kind="k8s" value={groupId} onChange={setGroupId} onCreated={onGroupCreated} saveLabel={replace ? t('Replace') : t('Add')} />
           <DefaultNamespace value={namespace} onChange={setNamespace} fallback={chosen.namespace} />
         </Section>
       )}
@@ -249,7 +253,7 @@ function ClusterEditInner({cluster, groups, onClose, onSaved, onGroupCreated, on
   const [groupId, setGroupId] = useState(d?.groupId ?? cluster.group_id ?? '')
   const [context, setContext] = useState(d?.context ?? cluster.context ?? '')
   const [namespace, setNamespace] = useState(d?.namespace ?? cluster.default_namespace ?? '')
-  useKeepDraft<ClusterEditDraft>(draft, {label, env, groupId, context, namespace})
+  const dirty = useKeepDraft<ClusterEditDraft>(draft, {label, env, groupId, context, namespace})
   const [contexts, setContexts] = useState<KubeContext[]>([])
   const [approved, setApproved] = useState<string[]>(cluster.approved_exec ?? [])
   const [err, setErr] = useState('')
@@ -264,12 +268,12 @@ function ClusterEditInner({cluster, groups, onClose, onSaved, onGroupCreated, on
     try { const c = await be.clusters.update({...cluster, label: label.trim(), env, group_id: groupId || undefined, context, default_namespace: namespace.trim()}); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)) }
   }
   return (
-    <SidePanel title={t('Edit cluster')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" onClick={() => void save()}>{t('Save')}</button></>}>
+    <SidePanel dirty={dirty} title={t('Edit cluster')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" onClick={() => void save()}>{t('Save')}</button></>}>
       {d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Cluster name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
         <EnvPicker value={env} onChange={setEnv} />
-        <GroupPicker groups={groups} value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
+        <GroupPicker groups={groups} kind="k8s" value={groupId} onChange={setGroupId} onCreated={onGroupCreated} />
         <DefaultNamespace value={namespace} onChange={setNamespace} />
         {contexts.length > 1 && <Select label={t('Context')} value={context} onChange={setContext} options={contexts.map(c => ({value: c.name, label: c.name, hint: c.server}))} />}
       </Section>

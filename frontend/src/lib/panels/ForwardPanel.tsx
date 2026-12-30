@@ -80,7 +80,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useKeepDraft<FwDraft>(draft, {step, type, label, host, bindAddr, bindPort, destHost, destPort, auto, pub})
+  const dirty = useKeepDraft<FwDraft>(draft, {step, type, label, host, bindAddr, bindPort, destHost, destPort, auto, pub})
   // the draft card of the page shows a rule given back from its draft
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (d) onDraft({label: d.label, type: d.type}) }, [])
@@ -129,7 +129,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
   // ---- wizard ----
   if (step === 'type') {
     return (
-      <SidePanel title={title} onClose={onClose}>
+      <SidePanel dirty={dirty} title={title} onClose={onClose}>
         {notice}
         <Section>
           <h4 className="fw-question">{t('Select the port forwarding type:')}</h4>
@@ -146,7 +146,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
   if (step === 'port') {
     const remote = type === 'remote'
     return (
-      <SidePanel title={title} onClose={onClose}>
+      <SidePanel dirty={dirty} title={title} onClose={onClose}>
         {notice}
         <Section>
           {back('type')}
@@ -174,7 +174,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
     const sections = [...groups.map(g => ({key: g.id, name: g.name, hosts: byGroup(g.id)})), {key: '', name: groups.length ? t('Hosts') : '', hosts: byGroup('')}].filter(s => s.hosts.length)
     const pick = (h: Host) => { setHost(h.id); setErr(''); setStep(dynamic ? 'label' : 'dest') }
     return (
-      <SidePanel title={t('Select Host')} onClose={onClose}>
+      <SidePanel dirty={dirty} title={t('Select Host')} onClose={onClose}>
         {notice}
         <Section>
           {back('port')}
@@ -200,7 +200,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
 
   if (step === 'dest') {
     return (
-      <SidePanel title={title} onClose={onClose}>
+      <SidePanel dirty={dirty} title={title} onClose={onClose}>
         {notice}
         <Section>
           {back(preselected ? 'port' : 'host')}
@@ -220,7 +220,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
 
   if (step === 'label') {
     return (
-      <SidePanel title={title} onClose={onClose}
+      <SidePanel dirty={dirty} title={title} onClose={onClose}
         footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={save}>{t('Save')}</button></>}>
           {notice}
         <Section>
@@ -237,7 +237,7 @@ function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChan
 
   // ---- one-page form (Skip wizard, and editing) ----
   return (
-    <SidePanel title={title} onClose={onClose}
+    <SidePanel dirty={dirty} title={title} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={save}>{t('Save')}</button></>}>
         {notice}
       <Section>

@@ -308,3 +308,83 @@ func NormalizeRedisConn(x *RedisConn) error {
 	}
 	return nil
 }
+
+// S3 providers the form knows; "custom" is any other S3-compatible service.
+var s3Providers = map[string]bool{"": true, "aws": true, "r2": true, "minio": true, "wasabi": true, "spaces": true, "b2": true, "custom": true}
+
+// bucketName follows the S3 rules for a bucket name (lower case, digits, dots and dashes, 3 to 63 long).
+var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+
+// ValidBucketName reports whether name can be the name of a bucket.
+func ValidBucketName(name string) bool {
+	return bucketName.MatchString(name) && !strings.Contains(name, "..")
+}
+
+// NormalizeS3Conn checks an S3 storage: a name, a known provider, an endpoint that is host[:port] (a pasted URL loses its
+// scheme, and http:// turns Insecure on), keys or a profile, and a valid bucket name when one is set.
+func NormalizeS3Conn(x *S3Conn) error {
+	x.Label = strings.TrimSpace(x.Label)
+	if x.Label == "" {
+		return errors.New("a name is required")
+	}
+	if len(x.Label) > 100 {
+		return errors.New("that name is too long")
+	}
+	if err := NormalizeEnv(&x.Env); err != nil {
+		return err
+	}
+	x.Provider = strings.ToLower(strings.TrimSpace(x.Provider))
+	if !s3Providers[x.Provider] {
+		return fmt.Errorf("unknown provider %q", x.Provider)
+	}
+	ep := strings.TrimSpace(x.Endpoint)
+	switch {
+	case strings.HasPrefix(strings.ToLower(ep), "http://"):
+		ep, x.Insecure = ep[len("http://"):], true
+	case strings.HasPrefix(strings.ToLower(ep), "https://"):
+		ep, x.Insecure = ep[len("https://"):], false
+	}
+	ep = strings.TrimRight(ep, "/")
+	if strings.ContainsAny(ep, "/ ?#@") {
+		return fmt.Errorf("%q is not a valid endpoint: give host or host:port", x.Endpoint)
+	}
+	if ep != "" {
+		if h, p, err := net.SplitHostPort(ep); err == nil {
+			if n, err := strconv.Atoi(p); h == "" || err != nil || n < 1 || n > 65535 {
+				return fmt.Errorf("%q does not have a valid port", x.Endpoint)
+			}
+		}
+	}
+	x.Endpoint = ep
+	if x.Endpoint == "" && x.Provider != "" && x.Provider != "aws" {
+		return errors.New("enter the endpoint of the service")
+	}
+	x.Region = strings.TrimSpace(x.Region)
+	x.AccessKey = strings.TrimSpace(x.AccessKey)
+	x.Profile = strings.TrimSpace(x.Profile)
+	if x.Profile != "" {
+		x.AccessKey = ""
+	}
+	bs := S3Buckets(x.Bucket)
+	for _, b := range bs {
+		if !ValidBucketName(b) {
+			return fmt.Errorf("%q is not a valid bucket name", b)
+		}
+	}
+	x.Bucket = strings.Join(bs, ", ")
+	return nil
+}
+
+// S3Buckets splits the Bucket setting of an S3 storage, one name or several separated by commas or spaces (for a key that
+// may not list the buckets), into its names, once each.
+func S3Buckets(s string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, b := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' }) {
+		if !seen[b] {
+			seen[b] = true
+			out = append(out, b)
+		}
+	}
+	return out
+}

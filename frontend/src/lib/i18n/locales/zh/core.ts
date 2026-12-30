@@ -30,6 +30,8 @@ export default {
   "{a} and {b}": "{a}和{b}",
   "Delete group \"{name}\" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.": "要删除分组“{name}”及其{what}吗？其中的主机也会被删除，连同端口转发。此操作无法撤销。",
   "Delete group \"{name}\"? It is empty.": "要删除分组“{name}”吗？它是空的。",
+  "Delete group \"{name}\"?": "要删除分组“{name}”吗？",
+  "Group \"{name}\" is created. Press {button} to put this in it.": "已创建分组“{name}”。点击{button}后才会放入该分组。",
   "Command suggestions on": "命令建议已开启",
   "Command suggestions off": "命令建议已关闭",
   "New host": "新建主机",

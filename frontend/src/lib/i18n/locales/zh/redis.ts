@@ -194,4 +194,7 @@ export default {
   "db{n} · {keys} keys": "db{n} · {keys} 个键",
   "db{n} · empty": "db{n} · 空",
   "Resize the value panel": "调整值面板的宽度",
+  "All connections": "所有连接",
+  "This group has no connections yet.": "该分组还没有连接。",
+  "Connections": "连接",
 }

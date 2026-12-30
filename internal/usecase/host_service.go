@@ -95,6 +95,7 @@ type EnvUsage struct {
 	Hosts    int    `json:"hosts"`
 	Clusters int    `json:"clusters"`
 	Redis    int    `json:"redis"`
+	S3       int    `json:"s3"`
 }
 
 // Environments lists the custom environment names in use (dev, staging and prod are left out), sorted by name.
@@ -117,6 +118,9 @@ func (s *HostService) Environments() []EnvUsage {
 	}
 	for _, x := range s.c.Store.ListRedisConns() {
 		count(x.Env, func(u *EnvUsage) *int { return &u.Redis })
+	}
+	for _, x := range s.c.Store.ListS3Conns() {
+		count(x.Env, func(u *EnvUsage) *int { return &u.S3 })
 	}
 	out := make([]EnvUsage, 0, len(use))
 	for _, u := range use {

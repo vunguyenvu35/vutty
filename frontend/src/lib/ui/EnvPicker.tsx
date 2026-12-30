@@ -7,14 +7,14 @@ import {Select} from './Select'
 
 const CUSTOM = '\u0000custom'
 
-/** The custom environment names already used by any host, cluster or Redis connection, so a name typed once is offered again. */
+/** The custom environment names already used by any host, cluster, Redis or S3 connection, so a name typed once is offered again. */
 function useKnownEnvs(): string[] {
   const be = useBackend()
   const [known, setKnown] = useState<string[]>([])
   useEffect(() => {
     let live = true
     const safe = <T,>(p: () => Promise<T[]>) => p().then(r => r ?? [], () => [] as T[])
-    Promise.all([safe(() => be.hosts.listHosts({})), safe(() => be.clusters.list()), safe(() => be.redisConns.list())])
+    Promise.all([safe(() => be.hosts.listHosts({})), safe(() => be.clusters.list()), safe(() => be.redisConns.list()), safe(() => be.s3Conns.list())])
       .then(lists => live && setKnown(customEnvs(...lists)))
     return () => { live = false }
   }, [be])

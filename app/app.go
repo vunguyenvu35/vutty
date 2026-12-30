@@ -16,6 +16,7 @@ import (
 	"vutty/internal/ftpx"
 	"vutty/internal/localtty"
 	"vutty/internal/mcpgw"
+	"vutty/internal/s3x"
 	"vutty/internal/serialx"
 	"vutty/internal/sftpx"
 	"vutty/internal/sqlitedb"
@@ -140,6 +141,14 @@ func Build(dir string, kc vault.Keychain, kdf *vault.KDFParams) (*App, error) {
 		StartVNC: startVNC,
 		OpenFTP: func(cfg usecase.FTPConfig) (usecase.RemoteFS, error) {
 			f, err := ftpx.Open(ftpx.Config{Addr: cfg.Addr, Security: cfg.Security, User: cfg.User, Password: cfg.Password})
+			if err != nil {
+				return nil, err
+			}
+			return f, nil
+		},
+		OpenS3: func(cfg usecase.S3Config) (usecase.S3FS, error) {
+			f, err := s3x.Open(s3x.Config{Endpoint: cfg.Endpoint, Region: cfg.Region, AccessKey: cfg.AccessKey, SecretKey: cfg.SecretKey,
+				Profile: cfg.Profile, Insecure: cfg.Insecure, PathStyle: cfg.PathStyle, Buckets: cfg.Buckets, Dial: cfg.Dial, StateDir: cfg.StateDir})
 			if err != nil {
 				return nil, err
 			}

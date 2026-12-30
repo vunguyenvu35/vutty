@@ -803,7 +803,7 @@ describe('SettingsWindow: What to sync can be folded', () => {
     await userEvent.click(head)
     expect(screen.queryByRole('checkbox', {name: /Language/})).not.toBeInTheDocument()
     expect(screen.getByRole('button', {name: /What to sync/})).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('12 of 12 selected')).toBeInTheDocument()
+    expect(screen.getByText('13 of 13 selected')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', {name: /What to sync/}))
     expect(await screen.findByRole('checkbox', {name: /Language/})).toBeChecked()
   })

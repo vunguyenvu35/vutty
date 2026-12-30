@@ -44,6 +44,12 @@ func OpenWith(p Persister) (*Store, error) {
 		if s.data.Version == 0 {
 			s.data.Version = dataVersion
 		}
+		// data from before each page had groups of its own
+		if domain.SeparateGroups(&s.data, s.now()) {
+			if err := s.flush(); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return s, nil
 }
@@ -66,6 +72,7 @@ func (s *Store) Replace(d domain.Data) error {
 	defer s.mu.Unlock()
 	d.Version = dataVersion
 	s.data = clone(d)
+	domain.SeparateGroups(&s.data, s.now()) // a sync or a backup from a version where the pages shared their groups
 	return s.flush()
 }
 
@@ -108,14 +115,24 @@ func (s *Store) SaveGroup(g domain.Group) (domain.Group, error) {
 	if strings.TrimSpace(g.Name) == "" {
 		return g, errors.New("group name is required")
 	}
+	if !g.Kind.Valid() {
+		return g, fmt.Errorf("unknown group kind %q", g.Kind)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if i := s.groupIdx(g.ID); g.ID != "" && i >= 0 {
+		g.Kind = s.data.Groups[i].Kind // a group stays on the page it was made on
+	}
 	if g.ParentID != "" {
 		if g.ParentID == g.ID {
 			return g, errors.New("group cannot be its own parent")
 		}
-		if s.groupIdx(g.ParentID) < 0 {
+		pi := s.groupIdx(g.ParentID)
+		if pi < 0 {
 			return g, fmt.Errorf("parent group: %w", ErrNotFound)
+		}
+		if s.data.Groups[pi].Kind != g.Kind {
+			return g, fmt.Errorf("parent group: %w", domain.ErrGroupKind(g.Kind, s.data.Groups[pi].Kind))
 		}
 		// reject cycles
 		for p, n := g.ParentID, 0; p != "" && n < 64; n++ {
@@ -147,7 +164,23 @@ func (s *Store) groupIdx(id string) int {
 	return -1
 }
 
-// DeleteGroup tombstones the group together with everything in it: its hosts and its child groups with theirs.
+// checkGroup says whether gid ("" is no group) is a live group of kind k.
+func (s *Store) checkGroup(gid string, k domain.GroupKind) error {
+	if gid == "" {
+		return nil
+	}
+	i := s.groupIdx(gid)
+	if i < 0 {
+		return fmt.Errorf("group: %w", ErrNotFound)
+	}
+	if got := s.data.Groups[i].Kind; got != k {
+		return domain.ErrGroupKind(k, got)
+	}
+	return nil
+}
+
+// DeleteGroup tombstones the group together with its child groups. The hosts in a group of the Hosts page are deleted with
+// it; the clusters, Redis connections and S3 storages in a group of their page are kept, out of any group.
 func (s *Store) DeleteGroup(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -175,6 +208,21 @@ func (s *Store) DeleteGroup(id string) error {
 	for j := range s.data.Hosts {
 		if gone[s.data.Hosts[j].GroupID] && !s.data.Hosts[j].Deleted() {
 			s.deleteHostLocked(j, now)
+		}
+	}
+	for j := range s.data.Clusters {
+		if x := &s.data.Clusters[j]; gone[x.GroupID] && !x.Deleted() {
+			x.GroupID, x.UpdatedAt = "", now
+		}
+	}
+	for j := range s.data.RedisConns {
+		if x := &s.data.RedisConns[j]; gone[x.GroupID] && !x.Deleted() {
+			x.GroupID, x.UpdatedAt = "", now
+		}
+	}
+	for j := range s.data.S3Conns {
+		if x := &s.data.S3Conns[j]; gone[x.GroupID] && !x.Deleted() {
+			x.GroupID, x.UpdatedAt = "", now
 		}
 	}
 	return s.flush()
@@ -249,8 +297,8 @@ func (s *Store) SaveHost(h domain.Host) (domain.Host, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if h.GroupID != "" && s.groupIdx(h.GroupID) < 0 {
-		return h, fmt.Errorf("group: %w", ErrNotFound)
+	if err := s.checkGroup(h.GroupID, domain.GroupHosts); err != nil {
+		return h, err
 	}
 	if h.IdentityID != "" && s.identIdx(h.IdentityID) < 0 {
 		return h, fmt.Errorf("identity: %w", ErrNotFound)
@@ -580,6 +628,9 @@ func (s *Store) SaveCluster(x domain.Cluster) (domain.Cluster, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.checkGroup(x.GroupID, domain.GroupClusters); err != nil {
+		return x, err
+	}
 	if x.CreatedAt.IsZero() {
 		x.CreatedAt = s.now()
 	}
@@ -642,6 +693,9 @@ func (s *Store) SaveRedisConn(x domain.RedisConn) (domain.RedisConn, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.checkGroup(x.GroupID, domain.GroupRedis); err != nil {
+		return x, err
+	}
 	if x.CreatedAt.IsZero() {
 		x.CreatedAt = s.now()
 	}
@@ -667,9 +721,74 @@ func (s *Store) DeleteRedisConn(id string) error {
 	return s.flush()
 }
 
+func (s *Store) s3ConnIdx(id string) int {
+	for i, x := range s.data.S3Conns {
+		if x.ID == id && !x.Deleted() {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *Store) ListS3Conns() []domain.S3Conn {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []domain.S3Conn{}
+	for _, x := range s.data.S3Conns {
+		if !x.Deleted() {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Label) < strings.ToLower(out[j].Label) })
+	return out
+}
+
+func (s *Store) GetS3Conn(id string) (domain.S3Conn, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if i := s.s3ConnIdx(id); i >= 0 {
+		return s.data.S3Conns[i], nil
+	}
+	return domain.S3Conn{}, ErrNotFound
+}
+
+func (s *Store) SaveS3Conn(x domain.S3Conn) (domain.S3Conn, error) {
+	if err := domain.NormalizeS3Conn(&x); err != nil {
+		return x, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkGroup(x.GroupID, domain.GroupS3); err != nil {
+		return x, err
+	}
+	if x.CreatedAt.IsZero() {
+		x.CreatedAt = s.now()
+	}
+	s.touch(&x.Meta)
+	if i := s.s3ConnIdx(x.ID); i >= 0 {
+		s.data.S3Conns[i] = x
+	} else {
+		s.data.S3Conns = append(s.data.S3Conns, x)
+	}
+	return x, s.flush()
+}
+
+func (s *Store) DeleteS3Conn(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.s3ConnIdx(id)
+	if i < 0 {
+		return ErrNotFound
+	}
+	now := s.now()
+	s.data.S3Conns[i].DeletedAt = &now
+	s.data.S3Conns[i].UpdatedAt = now
+	return s.flush()
+}
+
 // ---- Environments ----
 
-// RenameEnv moves every live host, cluster and Redis connection in the custom environment from to the environment to,
+// RenameEnv moves every live host, cluster, Redis and S3 connection in the custom environment from to the environment to,
 // or takes the environment off them when to is "". Only a custom name can be renamed or removed: the built-in ones are
 // not a list the user keeps. Each changed record is touched so the change syncs; everything is written at once.
 func (s *Store) RenameEnv(from, to domain.Env) (int, error) {
@@ -703,6 +822,9 @@ func (s *Store) RenameEnv(from, to domain.Env) (int, error) {
 	}
 	for i := range s.data.RedisConns {
 		move(&s.data.RedisConns[i].Env, &s.data.RedisConns[i].Meta)
+	}
+	for i := range s.data.S3Conns {
+		move(&s.data.S3Conns[i].Env, &s.data.S3Conns[i].Meta)
 	}
 	if n == 0 {
 		return 0, nil

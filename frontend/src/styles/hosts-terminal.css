@@ -42,7 +42,14 @@
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .side-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; font-weight: 700; border-bottom: 1px solid #00000030; }
 .side-body { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.side-foot { padding: 12px 16px; border-top: 1px solid #00000030; display: flex; gap: 8px; justify-content: flex-end; }
+.side-foot { padding: 12px 16px; border-top: 1px solid #00000030; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+/* The buttons stay together and never break inside: when the row is too narrow, "Unsaved changes" takes a line of its own above them. */
+.side-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-left: auto; }
+.side-foot .unsaved, .side-actions > * { white-space: nowrap; flex: none; }
+/* a form with changes that are not saved: a dot in the title and a note in the footer, left of the buttons */
+.unsaved-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--env-staging); margin-left: 8px; vertical-align: middle; }
+.side-foot .unsaved { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--env-staging); }
+.side-foot .unsaved .unsaved-dot { margin-left: 0; }
 .card-section { background: var(--bg-2); border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); box-shadow: 0 1px 0 #ffffff0a inset, 0 4px 14px #00000033; border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .card-section h4 { margin: 0 0 2px; font-size: 13px; }
 .card-section input, .card-section select { background: var(--bg); border-color: var(--line); }
@@ -70,3 +77,5 @@
 .banner.info { background: var(--accent-2); }
 .searchbar { position: absolute; top: 8px; right: 16px; z-index: 6; display: flex; gap: 4px; background: var(--bg-2); padding: 5px; border: 1px solid var(--line); border-radius: 9px; }
 .searchbar input { width: 190px; }
+/* under a group picker: the group was made, but the record goes in it only when the form is saved */
+.save-hint { color: var(--env-staging); font-size: 12px; }

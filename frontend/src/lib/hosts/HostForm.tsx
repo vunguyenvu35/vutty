@@ -12,7 +12,7 @@ import {IconCheckCircle, IconEye, IconEyeOff, IconPlus, IconServer, IconWarn, Ic
 import {Switch} from '../ui/Switch'
 import {AuthPrompt} from '../ui/AuthPrompt'
 import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
-import type {AiPolicy, AuthChallenge, ConnectionTest, Group, Host, HostKeyPrompt, Identity, Settings} from '../types'
+import type {AiPolicy, AuthChallenge, ConnectionTest, Group, GroupKind, Host, HostKeyPrompt, Identity, Settings} from '../types'
 
 interface Props {
   host?: Host
@@ -95,7 +95,7 @@ function HostFormInner({host, isNew, groups, defaultGroupId, hosts, identities, 
   // gives back what was typed last time: a brand-new host, or the edits of this host (not a host filled in by quick connect or a link)
   const draftOf = useDraft<Partial<typeof blank>>(!host ? 'host:new' : isNew ? null : 'host:edit:' + host.id)
   const [f, setF] = useState(() => ({...blank, ...draftOf.saved}))
-  useKeepDraft(draftOf, {...f, password: '', telnet_password: '', ftp_password: ''})
+  const dirty = useKeepDraft(draftOf, {...f, password: '', telnet_password: '', ftp_password: ''})
   const [showPw, setShowPw] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -218,7 +218,7 @@ function HostFormInner({host, isNew, groups, defaultGroupId, hosts, identities, 
   }
 
   return (
-    <SidePanel title={existing ? t('Edit {name}', {name: host!.label}) : t('New host')} onClose={onClose}
+    <SidePanel dirty={dirty} title={existing ? t('Edit {name}', {name: host!.label}) : t('New host')} onClose={onClose}
       footer={
         <>
           <button onClick={runTest} disabled={test.state === 'running' || busy}>{test.state === 'running' ? t('Testing…') : t('Test connection')}</button>
@@ -391,7 +391,7 @@ function HostFormInner({host, isNew, groups, defaultGroupId, hosts, identities, 
   )
 }
 
-export function GroupForm({group, groups, defaultParentId, onClose, onSaved}: {group?: Group; groups: Group[]; /** the group open on the hosts page: a new group is created inside it */ defaultParentId?: string; onClose(): void; onSaved(): void}) {
+export function GroupForm({group, groups, kind = '', defaultParentId, onClose, onSaved}: {group?: Group; /** the groups of the same page: the parents it may have */ groups: Group[]; /** the page a new group belongs to ('' is the Hosts page) */ kind?: GroupKind; /** the group open on the page: a new group is created inside it */ defaultParentId?: string; onClose(): void; onSaved(): void}) {
   const t = useT()
   const be = useBackend()
   const [name, setName] = useState(group?.name ?? '')
@@ -401,7 +401,7 @@ export function GroupForm({group, groups, defaultParentId, onClose, onSaved}: {g
   const save = async () => {
     if (!name.trim()) return setErr(t('Name is required'))
     try {
-      await be.hosts.saveGroup({...(group ?? {}), name: name.trim(), parent_id: parent, color})
+      await be.hosts.saveGroup({...(group ?? {kind}), name: name.trim(), parent_id: parent, color})
       onSaved()
     } catch (e) {
       setErr(errMsg(e))
