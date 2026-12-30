@@ -17,6 +17,7 @@ import {ShortcutsEditor} from './ShortcutsEditor'
 import {capture, formatCombo, matches} from '../shortcuts/shortcuts'
 import type {Appearance} from './appearance'
 import type {CursorStyle, Settings, ThemeMode, VaultStatus} from '../types'
+import {CHARACTERS, characterOf, MascotFigure, type Character} from '../assistant/Mascot'
 import {DONATE_NETWORKS, KOFI, SHOW_CRYPTO_DONATE} from '../donate'
 
 // what is not on the first page is loaded when it is first needed, so the window opens and answers clicks at once
@@ -33,6 +34,7 @@ const SYNC_DATA: {id: string; label(t: TFn): string; what(t: TFn): string}[] = [
   {id: 'forwards', label: t => t('Port forwards'), what: t => t('they point at hosts, so they need Hosts and groups')},
   {id: 'snippets', label: t => t('Snippets'), what: t => t('your saved scripts')},
   {id: 'clusters', label: t => t('Kubernetes clusters'), what: t => t('the clusters you added from a kubeconfig, with the kubeconfig of each (encrypted)')},
+  {id: 'redis_conns', label: t => t('Redis connections'), what: t => t('the standalone Redis connections you added (their password, if any, goes with Keys and passwords)')},
 ]
 const SYNC_PREFS: {id: string; label(t: TFn): string; what(t: TFn): string}[] = [
   {id: 'appearance', label: t => t('Appearance'), what: t => t('theme and terminal theme')},
@@ -134,6 +136,8 @@ interface Props {
   ready?: boolean
   /** true while the values shown are the ones remembered from last time: they show, but nothing is saved over the real ones yet */
   stale?: boolean
+  /** show this page: on opening, and again each time n changes (the assistant's "No AI tool" chip asks for its page) */
+  jump?: {cat: string; n: number}
 }
 
 /**
@@ -142,7 +146,7 @@ interface Props {
  * right. Esc, a click on the backdrop and the × close it; the button before Maximize moves it into a tab of the window.
  * Changes apply immediately.
  */
-export function SettingsWindow({settings: s, appearance, vault, onSettings, onVault, onChanged, onClose, page = false, onOpenAsTab, ready = true, stale = false}: Props) {
+export function SettingsWindow({settings: s, appearance, vault, onSettings, onVault, onChanged, onClose, page = false, onOpenAsTab, ready = true, stale = false, jump}: Props) {
   const be = useBackend()
   const toast = useToast()
   const confirm = useConfirm()
@@ -150,7 +154,9 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const tn = useTn()
   const CATS = cats(t)
   const LINKS = links(t)
-  const [cat, setCat] = useState<Cat>('general')
+  const isCat = (c?: string): c is Cat => !!c && cats(t).some(x => x.id === c)
+  const [cat, setCat] = useState<Cat>(() => (isCat(jump?.cat) ? jump!.cat as Cat : 'general'))
+  useEffect(() => { if (isCat(jump?.cat)) setCat(jump!.cat as Cat) }, [jump?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const catRef = useRef(cat)
   catRef.current = cat
   const [version, setVersion] = useState('')
@@ -158,6 +164,9 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
   const [logFolder, setLogFolder] = useState('')
   const [scroll, setScroll] = useState(String(s.scrollback))
   const [zoomText, setZoomText] = useState(String(s.zoom))
+  const [bgOpacity, setBgOpacity] = useState(s.terminal_bg_opacity)
+  const characterName = (c: Character) => ({robot: t('Robot'), screenbot: t('Screen bot'), tin: t('Tin toy'), rocket: t('Rocket'), crane: t('Crane'), digger: t('Digger'), shiba: t('Shiba'), ghost: t('Ghost'), slime: t('Slime'), mecha: t('Mecha')})[c]
+  useEffect(() => { setBgOpacity(s.terminal_bg_opacity) }, [s.terminal_bg_opacity])
   useEffect(() => { setZoomText(String(s.zoom)) }, [s.zoom])
   const commitZoom = () => { const n = Math.round(Number(zoomText)); const v = Number.isFinite(n) && zoomText.trim() !== '' ? Math.max(80, Math.min(160, n)) : s.zoom; setZoomText(String(v)); if (v !== s.zoom) update({zoom: v}) }
   const [auto, setAuto] = useState(String(vault.auto_lock_minutes))
@@ -552,6 +561,49 @@ export function SettingsWindow({settings: s, appearance, vault, onSettings, onVa
                       <input aria-label={t('Scrollback lines')} className="control narrow" type="number" value={scroll}
                         onChange={e => setScroll(e.target.value)} onBlur={() => update({scrollback: Number(scroll)})}
                         onKeyDown={e => e.key === 'Enter' && update({scrollback: Number(scroll)})} />
+                    </div>
+                  </section>
+                  <section className="card-section">
+                    <h4>{t('Background and assistant')}</h4>
+                    <div className="setting-row">
+                      <div><b>{t('Background picture')}</b><div className="muted">{s.terminal_bg
+                        ? <span className="mono" style={{wordBreak: 'break-all'}} data-testid="term-bg-path">{s.terminal_bg}</span>
+                        : t('A picture on this computer, drawn faintly over every terminal (PNG, JPEG, GIF or WebP, up to 20 MB).')}</div></div>
+                      <div className="fixed-row">
+                        <button aria-label={t('Choose a background picture')} onClick={() => void be.system.pickFile(t('Choose a background picture')).then(async f => {
+                          if (!f) return
+                          await be.system.imageDataUrl(f) // refuses what is not a picture, before it is saved
+                          await update({terminal_bg: f})
+                        }).catch(e => toast.error(errMsg(e)))}>{t('Choose…')}</button>
+                        {s.terminal_bg && <button onClick={() => void update({terminal_bg: ''})}>{t('Remove')}</button>}
+                      </div>
+                    </div>
+                    {s.terminal_bg && (
+                      <div className="setting-row">
+                        <div><b>{t('Picture strength')}</b><div className="muted">{t('Keep it low so text stays easy to read.')}</div></div>
+                        <div className="fixed-row">
+                          <input type="range" aria-label={t('Picture strength')} min={5} max={60} step={1} value={bgOpacity}
+                            onChange={e => setBgOpacity(Number(e.target.value))} onPointerUp={() => update({terminal_bg_opacity: bgOpacity})}
+                            onKeyUp={() => update({terminal_bg_opacity: bgOpacity})} />
+                          <span className="muted" style={{minWidth: 36, textAlign: 'right'}}>{bgOpacity}%</span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="setting-row">
+                      <div><b>{t('Assistant character')}</b><div className="muted">{t('A small robot in the bottom-right corner of a terminal. Click it to open the AI assistant.')}</div></div>
+                      <Switch label={t('Assistant character')} checked={s.assistant_mascot} onChange={v => update({assistant_mascot: v})} />
+                    </div>
+                    <div className="setting-row">
+                      <div><b>{t('Character')}</b><div className="muted">{t('Its face shows what the assistant is doing: thinking, answering, waiting for your OK, done.')}</div></div>
+                      <div className="mascot-picker" role="radiogroup" aria-label={t('Character')}>
+                        {CHARACTERS.map(c => (
+                          <button key={c} role="radio" aria-checked={characterOf(s.assistant_character) === c} disabled={!s.assistant_mascot}
+                            onClick={() => update({assistant_character: c})}>
+                            <MascotFigure character={c} size={44} />
+                            {characterName(c)}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </section>
                   <section className="card-section">

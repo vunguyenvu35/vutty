@@ -1,4 +1,5 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
+import {getMood} from './mood'
 import userEvent from '@testing-library/user-event'
 import {AssistantTab} from './AssistantTab'
 import {setPaneSession} from '../terminal/panes'
@@ -6,6 +7,12 @@ import {makeFake, Providers} from '../../test/fakeBackend'
 import type {AiReply} from '../types'
 
 type Fake = ReturnType<typeof makeFake>
+
+/** the question box of the ready panel (a greyed-out one is shown while the AI tools are still looked for) */
+const askBox = () => waitFor(() => {
+  if (screen.queryByTestId('ai-not-ready')) throw new Error('the assistant is not ready yet')
+  return screen.getByLabelText('Ask the assistant')
+})
 
 function setup(init: Parameters<typeof makeFake>[0] = {}, mutate?: (be: Fake) => void) {
   const be = makeFake(init)
@@ -20,7 +27,7 @@ afterEach(() => { setPaneSession('p1', null); localStorage.clear() })
 const asks = (be: Fake) => be.state.calls.filter(c => c[0] === 'assistant.ask')
 const reply = (o: Partial<AiReply> = {}): AiReply => ({text: 'The disk is full.', commands: [], provider: 'claude', model: '', redacted: 0, ...o})
 const ask = async (q: string) => {
-  await userEvent.type(await screen.findByLabelText('Ask the assistant'), q)
+  await userEvent.type(await askBox(), q)
   await userEvent.click(screen.getByRole('button', {name: 'Send'}))
 }
 
@@ -29,13 +36,18 @@ describe('AssistantTab', () => {
     const {onOpenSettings} = setup({}, be => { be.state.ai.providers = be.state.ai.providers.map(p => ({...p, enabled: false})) })
     expect(await screen.findByTestId('ai-setup')).toHaveTextContent('Ask an AI about what is on this terminal')
     await userEvent.click(screen.getByRole('button', {name: 'Enable a provider in Settings'}))
-    expect(onOpenSettings).toHaveBeenCalled()
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    // the question box is there, greyed out, with the model chip in its place leading to Settings
+    expect(screen.getByLabelText('Ask the assistant')).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', {name: 'No AI tool. Choose one in Settings'}))
+    expect(onOpenSettings).toHaveBeenCalledTimes(2)
   })
 
   it('says it is looking for the tools while detection runs, then shows the panel', async () => {
     setup({}, be => { be.state.ai.checking = 1 })
     expect(await screen.findByTestId('ai-checking')).toHaveTextContent('Looking for AI tools')
     expect(screen.queryByTestId('ai-setup')).toBeNull() // not the "enable a provider" screen
+    expect(screen.getByTestId('ai-no-tool')).toBeDisabled() // nothing to choose yet
     expect(await screen.findByTestId('ai-panel', {}, {timeout: 4000})).toBeInTheDocument()
   })
 
@@ -55,12 +67,15 @@ describe('AssistantTab', () => {
     expect(opts.request_id).toMatch(/^req-[a-z0-9]+$/)
     expect(opts.selection).toBe('')
     expect(screen.getByRole('button', {name: 'Stop'})).toBeInTheDocument()
+    expect(getMood()).toBe('thinking')
     act(() => be.emit(`assistant:chunk:${opts.request_id}`, {text: 'Looking at /var'}))
     expect(await screen.findByText('Looking at /var')).toBeInTheDocument()
+    expect(getMood()).toBe('talking')
     act(() => be.emit(`assistant:done:${opts.request_id}`, reply({commands: [{cmd: 'du -xh /var | sort -h', why: 'biggest folders', risk: 'low', reasons: [], warnings: [], blocked: false, block_reason: ''}], redacted: 2})))
     expect(await screen.findByText('The disk is full.')).toBeInTheDocument()
     expect(screen.getByText('du -xh /var | sort -h')).toBeInTheDocument()
     expect(screen.getByText(/Claude Code · 2 redacted/)).toBeInTheDocument()
+    expect(getMood()).toBe('happy')
     expect(screen.getByRole('button', {name: 'Send'})).toBeInTheDocument()
   })
 
@@ -272,7 +287,7 @@ describe('AssistantTab', () => {
 
   it('Enter sends and Shift+Enter makes a new line; an empty question is not sent', async () => {
     const {be} = setup()
-    const box = await screen.findByLabelText('Ask the assistant')
+    const box = await askBox()
     expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled()
     await userEvent.type(box, 'one{Shift>}{Enter}{/Shift}two')
     expect(box).toHaveValue('one\ntwo')
@@ -292,7 +307,7 @@ describe('AssistantTab', () => {
   it('waits for the terminal before it can be used', async () => {
     const be = makeFake()
     render(<Providers be={be}><AssistantTab paneId="nobody" onOpenSettings={vi.fn()} /></Providers>)
-    expect(await screen.findByLabelText('Ask the assistant')).toBeDisabled()
+    expect(await askBox()).toBeDisabled()
   })
 
   it('reloads the providers when Settings changed them from its own window', async () => {
@@ -357,7 +372,7 @@ describe('AssistantTab', () => {
 
     it('a pasted screenshot is added instead of being typed in', async () => {
       setup()
-      const box = await screen.findByLabelText('Ask the assistant')
+      const box = await askBox()
       fireEvent.paste(box, {clipboardData: {files: [pngFile('pasted.png')], types: ['Files']}})
       expect(await screen.findByTestId('ai-chip')).toHaveTextContent('pasted.png')
       expect(box).toHaveValue('')

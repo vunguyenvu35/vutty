@@ -149,8 +149,19 @@ const activityTable = `CREATE TABLE IF NOT EXISTS activity_log (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, host_id TEXT NOT NULL DEFAULT '',
 		host_label TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 1)`
 
+// redisConnsTable holds standalone Redis (or Redis Cluster) connections reached directly by address, with no SSH host
+// in between — the password, if any, is a vault secret, not a column. Created when missing, like clustersTable.
+const redisConnsTable = `CREATE TABLE IF NOT EXISTS redis_conns (
+	id TEXT PRIMARY KEY, label TEXT NOT NULL, group_id TEXT NOT NULL DEFAULT '', env TEXT NOT NULL DEFAULT '',
+	addresses TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', secret_ref TEXT NOT NULL DEFAULT '',
+	tls INTEGER NOT NULL DEFAULT 0, db INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT)`
+
 func ensureAdditions(tx *sql.Tx) error {
 	if _, err := tx.Exec(clustersTable); err != nil { // before the columns that are added to it
+		return err
+	}
+	if _, err := tx.Exec(redisConnsTable); err != nil {
 		return err
 	}
 	have := map[string]map[string]bool{}
@@ -330,7 +341,26 @@ func (p StorePersister) Load() (domain.Data, bool, error) {
 	}
 	rows.Close()
 
-	found := len(data.Groups)+len(data.Hosts)+len(data.Identities)+len(data.Forwards)+len(data.Snippets)+len(data.Clusters) > 0
+	rows, err = p.db.Query(`SELECT id,label,group_id,env,addresses,username,secret_ref,tls,db,created_at,updated_at,deleted_at FROM redis_conns ORDER BY rowid`)
+	if err != nil {
+		return data, false, err
+	}
+	for rows.Next() {
+		var x domain.RedisConn
+		var env, created, upd string
+		var tls int
+		var del sql.NullString
+		if err := rows.Scan(&x.ID, &x.Label, &x.GroupID, &env, &x.Addresses, &x.Username, &x.SecretRef, &tls, &x.DB, &created, &upd, &del); err != nil {
+			rows.Close()
+			return data, false, err
+		}
+		x.Env, x.TLS = domain.Env(env), tls != 0
+		x.CreatedAt, x.UpdatedAt, x.DeletedAt = parseTS(created), parseTS(upd), parseTSNull(del)
+		data.RedisConns = append(data.RedisConns, x)
+	}
+	rows.Close()
+
+	found := len(data.Groups)+len(data.Hosts)+len(data.Identities)+len(data.Forwards)+len(data.Snippets)+len(data.Clusters)+len(data.RedisConns) > 0
 	return data, found, nil
 }
 
@@ -341,7 +371,7 @@ func (p StorePersister) Save(d domain.Data) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, t := range []string{"groups", "hosts", "identities", "port_forwards", "snippets", "clusters"} {
+	for _, t := range []string{"groups", "hosts", "identities", "port_forwards", "snippets", "clusters", "redis_conns"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
 			return err
 		}
@@ -388,6 +418,12 @@ func (p StorePersister) Save(d domain.Data) error {
 		}
 		if _, err := tx.Exec(`INSERT INTO clusters(id,label,group_id,env,secret_ref,context,server,approved_exec,default_namespace,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 			x.ID, x.Label, x.GroupID, string(x.Env), x.SecretRef, x.Context, x.Server, string(approved), x.DefaultNamespace, ts(x.CreatedAt), ts(x.UpdatedAt), tsNull(x.DeletedAt)); err != nil {
+			return err
+		}
+	}
+	for _, x := range d.RedisConns {
+		if _, err := tx.Exec(`INSERT INTO redis_conns(id,label,group_id,env,addresses,username,secret_ref,tls,db,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			x.ID, x.Label, x.GroupID, string(x.Env), x.Addresses, x.Username, x.SecretRef, b2i(x.TLS), x.DB, ts(x.CreatedAt), ts(x.UpdatedAt), tsNull(x.DeletedAt)); err != nil {
 			return err
 		}
 	}

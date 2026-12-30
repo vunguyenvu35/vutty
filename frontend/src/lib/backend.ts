@@ -1,6 +1,6 @@
 import {createContext, useContext} from 'react'
 import {t} from './i18n'
-import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads} from './types'
+import type {Cluster, K8sContainerEdit, K8sEditable, K8sEditPreview, K8sSidecar, K8sWorkloadKind, K8sWorkloadSpec, ClusterInput, ClusterPreview, K8sAccess, K8sCheck, K8sConfig, K8sConfigItem, K8sContexts, K8sDeployment, K8sDetect, K8sDrainOpts, K8sDrainPlan, K8sEvent, K8sAPIResource, K8sResRef, K8sObjList, K8sMultiLogs, K8sHelmRelease, K8sHelmDetail, K8sSecurity, K8sDebug, K8sForward, K8sLogOpts, K8sNamespaces, K8sNetwork, K8sNode, K8sOverview, K8sPod, K8sPodDetail, K8sWorkloads, RedisInfo, RedisOverview, RedisKeyList, RedisValue, RedisNode, RedisNodeSession, RedisCLIResult, RedisDBList, RedisKeyData, RedisExportResult, RedisImportResult, RedisConn, RedisConnInput, RedisConnSession} from './types'
 import type {ServerUsers, UserKey, DockerInspect, DockerObjects, DockerStat, ExecRun, ExecSpec, InventoryOptions, SSHLink, VaultHealth, 
   CacheReport, ConnectionTest, ExportReport, ForwardStatus, Group, Host, HostFilter, Identity, ImportReport, PortForward, Settings,
   ActivityEntry, KnownHost, OpenApp, QueueJob, QueueSpec, RemoteEntry, SftpInfo, SyncDiff, Snippet, SyncStatus, TransferResult, VaultStatus,
@@ -388,6 +388,39 @@ export interface Backend {
     k8sPortForwards(sid: string): Promise<K8sForward[]>
     /** one key of a Secret, decoded; audited */
     k8sSecretKey(sid: string, ctx: string, ns: string, name: string, key: string): Promise<string>
+    /** The Redis tab of the Server panel: opens over the panel's own SSH connection (see usecase.ServerService, Redis*). */
+    redisConnect(sid: string, address: string, username: string, password: string, tls: boolean, db: number): Promise<RedisInfo>
+    redisOverview(sid: string): Promise<RedisOverview>
+    redisKeys(sid: string, pattern: string, cursor: string, count: number): Promise<RedisKeyList>
+    redisValue(sid: string, key: string): Promise<RedisValue>
+    redisSetString(sid: string, key: string, value: string): Promise<void>
+    redisHashSet(sid: string, key: string, field: string, value: string): Promise<void>
+    redisHashDel(sid: string, key: string, field: string): Promise<void>
+    redisSetAdd(sid: string, key: string, member: string): Promise<void>
+    redisSetRem(sid: string, key: string, member: string): Promise<void>
+    redisZAdd(sid: string, key: string, member: string, score: number): Promise<void>
+    redisZRem(sid: string, key: string, member: string): Promise<void>
+    /** the number of keys actually deleted */
+    redisDelete(sid: string, keys: string[]): Promise<number>
+    redisExpire(sid: string, key: string, ttlSec: number): Promise<void>
+    redisPersist(sid: string, key: string): Promise<void>
+    redisFlush(sid: string): Promise<void>
+    redisNodes(sid: string): Promise<RedisNode[]>
+    redisOpenNode(sid: string, nodeId: string): Promise<RedisNodeSession>
+    /** runs one redis-cli-style command line and reports its reply formatted the way redis-cli prints it */
+    redisCommand(sid: string, line: string): Promise<RedisCLIResult>
+    /** the databases for the picker: how many, which one this tab uses, and the ones holding keys */
+    redisDatabases(sid: string): Promise<RedisDBList>
+    /** moves the whole tab (every pooled connection) to another database */
+    redisSelectDB(sid: string, db: number): Promise<RedisInfo>
+    /** creates a key, refused when it already exists */
+    redisAddKey(sid: string, data: RedisKeyData): Promise<void>
+    /** every key matching pattern (all when empty), whole, capped */
+    redisExport(sid: string, pattern: string): Promise<RedisExportResult>
+    /** writes each key; an existing one is skipped unless replace */
+    redisImport(sid: string, entries: RedisKeyData[], replace: boolean): Promise<RedisImportResult>
+    /** reads an export file picked for Import, to show what it holds before anything is written */
+    redisReadImportFile(path: string): Promise<RedisKeyData[]>
   }
   /** This computer's files (the Local pane of the SFTP screen). */
   local: {
@@ -428,8 +461,21 @@ export interface Backend {
     /** opens a session; its sid goes to the same server.k8s* calls, and server.close ends it */
     open(id: string): Promise<ServerInfo>
   }
+  /** Standalone Redis (or Redis Cluster) connections, reached directly by address with no SSH host in between. */
+  redisConns: {
+    list(): Promise<RedisConn[]>
+    add(c: RedisConnInput): Promise<RedisConn>
+    update(id: string, c: RedisConnInput): Promise<RedisConn>
+    remove(id: string): Promise<void>
+    /** opens a session; its sid goes to the same server.redis* calls, already connected, and server.close ends it */
+    open(id: string): Promise<RedisConnSession>
+    /** dials the address(es) of c directly, with nothing saved: "Test connection" on the Add/Edit form */
+    test(c: RedisConnInput): Promise<RedisInfo>
+  }
   system: {
     pickFile(title: string): Promise<string>
+    /** a picture on this computer as a data: URL (the terminal background) */
+    imageDataUrl(path: string): Promise<string>
     pickDirectory(title: string): Promise<string>
     saveFile(title: string, name: string): Promise<string>
     /** asks where to save, then writes the text there: the path, or '' when it was cancelled */
@@ -789,6 +835,30 @@ export function wailsBackend(): Backend {
       k8sPortForwardStop: (s, i) => u('ServerService', 'K8sPortForwardStop', s, i),
       k8sPortForwards: async s => (await u<K8sForward[]>('ServerService', 'K8sPortForwards', s)) ?? [],
       k8sSecretKey: (s, c, n, m, k) => u('ServerService', 'K8sSecretKey', s, c, n, m, k),
+      redisConnect: (s, a, un, p, t, d) => u('ServerService', 'RedisConnect', s, a, un, p, t, d),
+      redisOverview: async s => { const r = await u<RedisOverview>('ServerService', 'RedisOverview', s); return {...r, sections: (r.sections ?? []).map(x => ({...x, fields: x.fields ?? []}))} },
+      redisKeys: async (s, p, c, n) => { const r = await u<RedisKeyList>('ServerService', 'RedisKeys', s, p, c, n); return {...r, rows: r.rows ?? []} },
+      redisValue: (s, k) => u('ServerService', 'RedisValue', s, k),
+      redisSetString: (s, k, v) => u('ServerService', 'RedisSetString', s, k, v),
+      redisHashSet: (s, k, f, v) => u('ServerService', 'RedisHashSet', s, k, f, v),
+      redisHashDel: (s, k, f) => u('ServerService', 'RedisHashDel', s, k, f),
+      redisSetAdd: (s, k, m) => u('ServerService', 'RedisSetAdd', s, k, m),
+      redisSetRem: (s, k, m) => u('ServerService', 'RedisSetRem', s, k, m),
+      redisZAdd: (s, k, m, sc) => u('ServerService', 'RedisZAdd', s, k, m, sc),
+      redisZRem: (s, k, m) => u('ServerService', 'RedisZRem', s, k, m),
+      redisDelete: (s, k) => u('ServerService', 'RedisDelete', s, k),
+      redisExpire: (s, k, ttl) => u('ServerService', 'RedisExpire', s, k, ttl),
+      redisPersist: (s, k) => u('ServerService', 'RedisPersist', s, k),
+      redisFlush: s => u('ServerService', 'RedisFlush', s),
+      redisNodes: async s => { const r = await u<RedisNode[]>('ServerService', 'RedisNodes', s); return r ?? [] },
+      redisOpenNode: (s, n) => u('ServerService', 'RedisOpenNode', s, n),
+      redisCommand: (s, line) => u('ServerService', 'RedisCommand', s, line),
+      redisDatabases: s => u('ServerService', 'RedisDatabases', s),
+      redisSelectDB: (s, db) => u('ServerService', 'RedisSelectDB', s, db),
+      redisAddKey: (s, d) => u('ServerService', 'RedisAddKey', s, d),
+      redisExport: async (s, p) => { const r = await u<RedisExportResult>('ServerService', 'RedisExport', s, p); return {...r, entries: r.entries ?? []} },
+      redisImport: async (s, e, rep) => { const r = await u<RedisImportResult>('ServerService', 'RedisImport', s, e, rep); return {...r, errors: r.errors ?? []} },
+      redisReadImportFile: async p => (await u<RedisKeyData[]>('ServerService', 'RedisReadImportFile', p)) ?? [],
     },
     local: {
       home: () => call('usecase', 'LocalService', 'Home'),
@@ -818,9 +888,18 @@ export function wailsBackend(): Backend {
       remove: id => u('ClusterService', 'Delete', id),
       open: id => u('ClusterService', 'Open', id),
     },
+    redisConns: {
+      list: async () => (await u<RedisConn[]>('RedisConnService', 'List')) ?? [],
+      add: c => u('RedisConnService', 'Add', c),
+      update: (id, c) => u('RedisConnService', 'Update', id, c),
+      remove: id => u('RedisConnService', 'Delete', id),
+      open: id => u('RedisConnService', 'Open', id),
+      test: c => u('RedisConnService', 'Test', c),
+    },
     system: {
       setMenuShortcuts: s => call('app', 'SystemService', 'SetMenuShortcuts', s),
       pickFile: t => call('app', 'SystemService', 'PickFile', t),
+      imageDataUrl: p => call('app', 'SystemService', 'ImageDataURL', p),
       pickDirectory: t => call('app', 'SystemService', 'PickDirectory', t),
       saveFile: (t, n) => call('app', 'SystemService', 'SaveFile', t, n),
       saveText: (t, n, x) => call('app', 'SystemService', 'SaveText', t, n, x),

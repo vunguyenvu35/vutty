@@ -1,16 +1,15 @@
 import {KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState} from 'react'
 import {clearHistory, getHistory, subscribeHistory} from './history'
 import {TERMINAL_THEMES, resolveTerminalTheme} from './themes'
-import {AssistantTab} from '../assistant/AssistantTab'
 import {FilesTab} from '../sftp/SidebarFiles'
-import {IconBraces, IconChevron, IconChevronDown, IconClock, IconClose, IconFolder, IconMinus, IconPalette, IconPlus, IconRocket, IconSearch, IconServer, IconSparkle, IconTrash} from '../ui/Icons'
+import {IconBraces, IconChevron, IconChevronDown, IconClock, IconClose, IconFolder, IconMinus, IconPalette, IconPlus, IconRocket, IconSearch, IconServer, IconTrash} from '../ui/Icons'
 import {buildTree, countHosts, countOpen, filterTree, type GroupNode} from '../hosts/tree'
 import {isTerminalTab, leaves, type Tab} from '../layout'
 import type {Group, Host, Settings, Snippet} from '../types'
 import type {Appearance} from '../settings/appearance'
 import {useT, type TFn} from '../i18n'
 
-export type SidebarTab = 'hosts' | 'snippets' | 'history' | 'files' | 'themes' | 'assistant'
+export type SidebarTab = 'hosts' | 'snippets' | 'history' | 'files' | 'themes'
 
 /** The sidebar can be dragged wider or narrower; these keep both the sidebar and the terminal usable. */
 export const SIDE_MIN = 260
@@ -44,12 +43,10 @@ interface Props {
   onConnect?(h: Host): void
   /** a theme or font was picked: save these settings */
   onSettings?(patch: Partial<Settings>): void
-  /** the focused pane: the AI assistant reads and helps this terminal */
+  /** the focused pane: the Files section follows its working folder */
   paneId?: string
   /** the host of the focused pane ('local', 'serial:…' and 'telnet:…' for the others): the Files section browses it over SFTP */
   hostId?: string
-  /** the assistant asks the user to enable a provider */
-  onOpenSettings?(): void
   /** the width the user chose (remembered by the caller) */
   width?: number
   /** the user finished dragging the edge, or reset it: remember this width */
@@ -62,7 +59,6 @@ const sideTabs = (t: TFn): {id: SidebarTab; label: string; icon: JSX.Element}[] 
   {id: 'history', label: t('History'), icon: <IconClock size={17} />},
   {id: 'files', label: t('Files (SFTP)'), icon: <IconFolder size={17} />},
   {id: 'themes', label: t('Themes and font'), icon: <IconPalette size={17} />},
-  {id: 'assistant', label: t('AI assistant'), icon: <IconSparkle size={17} />},
 ]
 
 /** A tiny terminal drawn in a theme's own colours. */
@@ -121,7 +117,6 @@ export function TerminalSidebar(p: Props) {
         {p.tab === 'history' && <HistoryTab hostId={p.hostId ?? ''} onInsert={p.onInsert} />}
         {p.tab === 'files' && <FilesTab host={p.hosts.find(h => h.id === p.hostId) ?? null} hostId={p.hostId} paneId={p.paneId} />}
         {p.tab === 'themes' && <ThemesTab settings={p.settings} appearance={p.appearance} onSettings={p.onSettings} />}
-        {p.tab === 'assistant' && <AssistantTab paneId={p.paneId ?? ''} onOpenSettings={() => p.onOpenSettings?.()} />}
       </div>
     </aside>
   )

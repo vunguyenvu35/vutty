@@ -1400,3 +1400,30 @@ func TestUpdateIdentityOfAnAgentIdentityAndOfALockedVault(t *testing.T) {
 		t.Fatalf("renaming needs no vault key: %v", err) // only the secret is sealed
 	}
 }
+
+func TestSettingsTerminalBackgroundAndCharacter(t *testing.T) {
+	h := newHarness(t)
+	s := h.app.Settings
+	d := s.Get()
+	if d.TerminalBackground != "" || d.TerminalBackgroundOpacity != 15 || !d.AssistantMascot || d.AssistantCharacter != "robot" {
+		t.Fatalf("defaults: %+v", d)
+	}
+	in := goodSettings()
+	in.TerminalBackground, in.TerminalBackgroundOpacity, in.AssistantCharacter = "  /pics/bg.png ", 99, "mecha"
+	got, err := s.Save(in)
+	if err != nil || got.TerminalBackground != "/pics/bg.png" || got.TerminalBackgroundOpacity != 60 || got.AssistantCharacter != "mecha" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	in.TerminalBackgroundOpacity, in.AssistantCharacter = 0, "dragon"
+	if got, _ = s.Save(in); got.TerminalBackgroundOpacity != 5 || got.AssistantCharacter != "robot" {
+		t.Fatalf("out of range values must be brought back: %+v", got)
+	}
+	in.AssistantCharacter = "cat" // replaced by the Shiba
+	if got, _ = s.Save(in); got.AssistantCharacter != "shiba" {
+		t.Fatalf("a replaced character must carry over: %+v", got)
+	}
+	in.AssistantCharacter = "panda" // dropped
+	if got, _ = s.Save(in); got.AssistantCharacter != "robot" {
+		t.Fatalf("a dropped character must become the robot: %+v", got)
+	}
+}

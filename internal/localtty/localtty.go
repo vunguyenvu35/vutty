@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -44,7 +46,7 @@ func OpenCommand(cmd *exec.Cmd, cols, rows int, onData func([]byte)) (*Shell, er
 	if cols < 1 || rows < 1 {
 		cols, rows = 80, 24
 	}
-	cmd.Env = append(append(os.Environ(), cmd.Env...), "TERM=xterm-256color", "COLORTERM=truecolor") // what the caller put in cmd.Env (a key, say) is kept
+	cmd.Env = utf8Env(append(append(os.Environ(), cmd.Env...), "TERM=xterm-256color", "COLORTERM=truecolor")) // what the caller put in cmd.Env (a key, say) is kept
 	p, err := startProc(cmd, cols, rows)
 	if err != nil {
 		return nil, err
@@ -96,4 +98,42 @@ func (s *Shell) Cwd() string {
 		return processCwd(pid)
 	}
 	return ""
+}
+
+// utf8Env makes sure the shell runs in a UTF-8 locale. An app opened from the Dock or Finder has no LANG, so the shell
+// works on bytes: one Backspace deletes one byte of "ễ" (3 bytes), and the Vietnamese input methods, which fix the letter
+// just typed with Backspaces, leave "?" and <0085> behind. A locale the user set that is already UTF-8 is left alone.
+func utf8Env(env []string) []string {
+	get := func(k string) string { // the last one wins, like in a process
+		v := ""
+		for _, e := range env {
+			if strings.HasPrefix(e, k+"=") {
+				v = e[len(k)+1:]
+			}
+		}
+		return v
+	}
+	isUTF8 := func(v string) bool {
+		v = strings.ToLower(v)
+		return strings.Contains(v, "utf-8") || strings.Contains(v, "utf8")
+	}
+	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} { // the first that is set decides
+		if v := get(k); v != "" {
+			if isUTF8(v) {
+				return env
+			}
+			break
+		}
+	}
+	loc := "C.UTF-8"
+	if runtime.GOOS == "darwin" {
+		loc = "en_US.UTF-8"
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if !strings.HasPrefix(e, "LC_ALL=") { // it would win over LC_CTYPE
+			out = append(out, e)
+		}
+	}
+	return append(out, "LC_CTYPE="+loc)
 }

@@ -46,6 +46,9 @@ type serverSession struct {
 	k8s k8sState // what the Kubernetes tab learned about this host, and its port-forwards
 	// kube is set when the session is on a cluster reached with a kubeconfig: there is no SSH client then.
 	kube *kubeDirect
+
+	rmu   sync.Mutex // guards redis: the Redis tab connects after the session itself is already open
+	redis *redisState
 }
 
 func (s *serverSession) close() {
@@ -59,6 +62,9 @@ func (s *serverSession) close() {
 		if s.kube != nil {
 			s.kube.wipe()
 		}
+		s.rmu.Lock()
+		s.redis.close()
+		s.rmu.Unlock()
 	})
 }
 

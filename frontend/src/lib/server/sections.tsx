@@ -1,11 +1,11 @@
 import type {ReactNode} from 'react'
 
-export type Section = 'overview' | 'incident' | 'processes' | 'services' | 'docker' | 'kubernetes' | 'logs' | 'ports' | 'web' | 'maintenance' | 'security' | 'schedule' | 'users'
+export type Section = 'overview' | 'incident' | 'processes' | 'services' | 'docker' | 'kubernetes' | 'redis' | 'logs' | 'ports' | 'web' | 'maintenance' | 'security' | 'schedule' | 'users'
 
 /** The sections of the panel by what they are for: look at the server, run what is on it, look after it. */
 export const SECTION_GROUPS: {id: 'monitor' | 'run' | 'manage'; sections: Section[]}[] = [
   {id: 'monitor', sections: ['overview', 'processes', 'logs', 'incident']},
-  {id: 'run', sections: ['services', 'docker', 'kubernetes', 'web', 'schedule']},
+  {id: 'run', sections: ['services', 'docker', 'kubernetes', 'redis', 'web', 'schedule']},
   {id: 'manage', sections: ['ports', 'security', 'users', 'maintenance']},
 ]
 
@@ -19,6 +19,7 @@ export const SECTION_ICONS: Record<Section, ReactNode> = {
   services: I(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>),
   docker: I(<><path d="M3 13h18c0 4-3 7-8 7s-10-2-10-7z" /><path d="M6 13V9h3v4M10 13V9h3v4M10 9V6h3v3M14 13V9h3v4" /></>),
   kubernetes: I(<><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z" /><circle cx="12" cy="12" r="2.5" /></>),
+  redis: I(<><path d="M12 3 4 6.5v4L12 14l8-3.5v-4z" /><path d="M4 11.5l8 3.5 8-3.5M4 16l8 3.5 8-3.5" /></>),
   web: I(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>),
   schedule: I(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
   ports: I(<path d="M12 3 4 6v6c0 4.5 3.3 7.8 8 9 4.7-1.2 8-4.5 8-9V6z" />),

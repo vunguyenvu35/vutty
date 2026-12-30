@@ -1,9 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
+import {setMood} from './mood'
 import {baseHostId} from '../hostId'
 import {useBackend} from '../backend'
 import {useToast} from '../ui/Toast'
 import {Select} from '../ui/Select'
 import {ModelPicker} from './ModelPicker'
+import {IconGear} from '../ui/Icons'
 import {errMsg} from '../util'
 import {useT, type TFn} from '../i18n'
 import {rich} from './rich'
@@ -99,7 +101,8 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
   // Settings may change providers from its own window
   useEffect(() => be.on('bridge:changed', (s: string) => { if (s === 'AssistantService') void loadProviders() }), [be, loadProviders])
   useEffect(() => { setMsgs([]) }, [sid])
-  useEffect(() => () => { offs.current.forEach(o => o()) }, [])
+  // closing the tab stops listening, so the character in the corner stops waiting too
+  useEffect(() => () => { if (offs.current.length) setMood('idle'); offs.current.forEach(o => o()) }, [])
   useEffect(() => { listEnd.current?.scrollIntoView?.({block: 'end'}) }, [msgs])
 
   // The models of the chosen provider come from the provider itself. They load in the background (starting the CLI can
@@ -142,32 +145,37 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
     setInput('')
     setFiles([])
     setRunId(rid)
+    setMood('thinking')
     // listen first: the answer can start before ask() returns
     offs.current = [
-      be.on(`assistant:chunk:${rid}`, (d: {text: string}) => { if (!looksLikeJSON(d.text)) patchMsg(rid, () => ({text: d.text})) }),
+      be.on(`assistant:chunk:${rid}`, (d: {text: string}) => { if (!looksLikeJSON(d.text)) { patchMsg(rid, () => ({text: d.text})); setMood('talking') } }),
       be.on(`assistant:step:${rid}`, (d: AiStep) => patchMsg(rid, m => ({steps: [...m.steps, d]}))),
-      be.on(`assistant:confirm:${rid}`, (d: ConfirmReq) => patchMsg(rid, m => ({confirms: [...m.confirms, d]}))),
+      be.on(`assistant:confirm:${rid}`, (d: ConfirmReq) => { patchMsg(rid, m => ({confirms: [...m.confirms, d]})); setMood('asking') }),
       be.on(`assistant:done:${rid}`, (d: AiReply) => {
         patchMsg(rid, () => ({text: d.text, commands: d.commands ?? [], streaming: false,
           meta: [providers.find(p => p.id === d.provider)?.name ?? d.provider, d.model, d.redacted ? t('{n} redacted', {n: d.redacted}) : ''].filter(Boolean).join(' · ')}))
         finish()
+        setMood('happy')
         void loadInfo()
       }),
       be.on(`assistant:error:${rid}`, (d: {message: string; code: string}) => {
         patchMsg(rid, () => ({streaming: false, error: d}))
         finish()
+        setMood('error')
       }),
     ]
     try {
       await be.assistant.ask(sid, question, {provider, model, lines: 0, selection, request_id: rid, attachments: attached.map(toAttachment), allow_images: allowImages})
     } catch (e) {
       finish()
+      setMood('idle')
       const asCard = (what: 'share' | 'images', preview?: AiPreview) => setMsgs(ms => ms.map(m => (m.kind === 'assistant' && m.rid === rid ? {kind: 'confirm' as const, rid, what, question, selection, files: attached, preview} : m)))
       if (errMsg(e) === 'confirm_share') {
         let preview: AiPreview | undefined
         try { preview = await be.assistant.preview(sid, 0, selection, attached.map(toAttachment)) } catch { /* the card says so */ }
         asCard('share', preview)
-      } else if (errMsg(e) === 'confirm_images') asCard('images')
+        setMood('asking')
+      } else if (errMsg(e) === 'confirm_images') { asCard('images'); setMood('asking') }
       else {
         // the question did not start: take it back so it can be corrected
         setMsgs(ms => ms.filter(m => !(m.kind === 'assistant' && m.rid === rid)).slice(0, again ? undefined : -1))
@@ -181,6 +189,7 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
   const answerCard = async (card: Extract<Msg, {kind: 'confirm'}>, yes: boolean) => {
     setMsgs(ms => ms.filter(m => !(m.kind === 'confirm' && m.rid === card.rid)))
     if (!yes) {
+      setMood('idle')
       // withdraw the question: it goes back to the box with its files
       setMsgs(ms => { const i = ms.map(m => m.kind).lastIndexOf('user'); return i >= 0 ? ms.filter((_, k) => k !== i) : ms })
       setInput(card.question); setFiles(card.files)
@@ -196,6 +205,7 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
   const cancel = () => { if (runId) void be.assistant.cancel(runId).catch(() => {}) }
 
   const answerTool = (rid: string, call: string, allow: boolean) => {
+    setMood('thinking')
     void be.assistant.confirmTool(rid, call, allow).catch(() => {})
     patchMsg(rid, m => ({confirms: m.confirms.map(c => (c.call === call ? {...c, answer: allow ? 'allowed' : 'declined'} : c))}))
   }
@@ -254,22 +264,38 @@ export function AssistantTab({paneId, onOpenSettings}: {paneId: string; onOpenSe
     try { setPreview(await be.assistant.preview(sid, 0, '', files.map(toAttachment))); setShowPreview(v => !v) } catch (e) { toast.error(errMsg(e)) }
   }
 
-  if (loadErr) return <div className="ai-empty"><div className="error" role="alert">{loadErr}</div><button onClick={() => void loadProviders()}>{t('Retry')}</button></div>
+  // before an AI tool is ready the question box is still there, greyed out, so it is clear where the question will go
+  // and so is the provider and model chip, in its usual place: it says no AI tool is ready and leads to Settings
+  const noToolChip = (checking: boolean) => (
+    <button type="button" className="ai-chip-picker" data-testid="ai-no-tool" disabled={checking} onClick={onOpenSettings}
+      title={checking ? t('Looking for AI tools on this computer…') : t('Choose an AI tool in Settings')}
+      aria-label={checking ? t('Looking for AI tools on this computer…') : t('No AI tool. Choose one in Settings')}>
+      <span className="ai-chip-picker-text">{checking ? t('Looking…') : t('No AI tool')}</span>
+      {!checking && <IconGear size={13} />}
+    </button>
+  )
+  const notReady = (body: JSX.Element, why: string, checking = false) => (
+    <div className="ai-panel" data-testid="ai-not-ready">
+      <div className="ai-msgs">{body}</div>
+      <Composer value="" onChange={() => {}} files={[]} onRemoveFile={() => {}} onAddFiles={() => {}} onSend={() => {}} onUseSelection={() => {}} onStop={() => {}}
+        busy={false} ready={false} images={false} waiting={why} leading={noToolChip(checking)} />
+    </div>
+  )
+  if (loadErr) return notReady(<div className="ai-empty"><div className="error" role="alert">{loadErr}</div><button onClick={() => void loadProviders()}>{t('Retry')}</button></div>, t('The assistant could not start'))
   if (providers.length > 0 && enabled.length === 0 && providers.some(p => p.status.state === '')) {
-    return <div className="ai-empty muted" data-testid="ai-checking" role="status">{t('Looking for AI tools on this computer…')}</div>
+    return notReady(<div className="ai-empty muted" data-testid="ai-checking" role="status">{t('Looking for AI tools on this computer…')}</div>, t('Getting the assistant ready…'), true)
   }
   if (providers.length > 0 && enabled.length === 0) {
     const waiting = providers.filter(p => p.status.state === 'needs_signin')
-    return (
+    return notReady(
       <div className="ai-empty" data-testid="ai-setup">
         <b>{t('AI assistant')}</b>
         <p className="muted">{t('Ask an AI about what is on this terminal. Vutty uses the AI command-line tool you already have, so no key is needed.')}</p>
         {waiting.length > 0 && <p className="muted">{t('Not signed in: {list}.', {list: waiting.map(p => p.status.hint ? `${p.name} ${t('(run {hint})', {hint: p.status.hint})}` : p.name).join(', ')})}</p>}
         <button className="primary" onClick={onOpenSettings}>{t('Enable a provider in Settings')}</button>
-      </div>
-    )
+      </div>, t('Enable an AI tool in Settings to ask here'))
   }
-  if (providers.length === 0) return <div className="ai-empty muted" data-testid="ai-setup">{t('No AI tools were found on this computer. Install Claude Code, Codex CLI or Gemini CLI, or add your own command in Settings.')}<button onClick={onOpenSettings}>{t('Open Settings')}</button></div>
+  if (providers.length === 0) return notReady(<div className="ai-empty muted" data-testid="ai-setup">{t('No AI tools were found on this computer. Install Claude Code, Codex CLI or Gemini CLI, or add your own command in Settings.')}<button onClick={onOpenSettings}>{t('Open Settings')}</button></div>, t('Install an AI tool to ask here'))
 
   const policyOptions = [{value: '', label: info?.production ? t('Default (off)') : t('Default (on)')}, {value: 'off', label: t('Off')}, {value: 'ask', label: t('Ask first, in the chat')}, {value: 'on', label: t('On')}]
 

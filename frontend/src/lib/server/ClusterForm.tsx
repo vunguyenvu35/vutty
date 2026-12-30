@@ -102,8 +102,11 @@ function Picker({onPreview}: {onPreview(r: {path: string; text: string; preview:
 /** not the id of a group: the choice that opens the box for a new one */
 const NEW_GROUP = '\u0000new-group'
 
-/** The group of a cluster: the groups that exist, and "New group…", which asks for a name and makes the group right here (so the first group does not need another page). */
-function GroupPicker({groups, value, onChange, onCreated}: {groups: Group[]; value: string; onChange(id: string): void; onCreated?(g: Group): void}) {
+/**
+ * The group of a cluster (or any other entity with a group_id): the groups that exist, and "New group…", which asks for a
+ * name and makes the group right here (so the first group does not need another page). Exported for reuse (e.g. RedisConnForm).
+ */
+export function GroupPicker({groups, value, onChange, onCreated}: {groups: Group[]; value: string; onChange(id: string): void; onCreated?(g: Group): void}) {
   const be = useBackend()
   const t = useT()
   const [made, setMade] = useState<Group[]>([])
@@ -151,7 +154,7 @@ function DefaultNamespace({value, onChange, fallback}: {value: string; onChange(
   )
 }
 
-const ENV_OPTIONS = (t: ReturnType<typeof useT>) => [{value: '', label: t('No environment')}, {value: 'dev', label: 'dev'}, {value: 'staging', label: 'staging'}, {value: 'prod', label: t('prod (production)')}]
+export const ENV_OPTIONS = (t: ReturnType<typeof useT>) => [{value: '', label: t('No environment')}, {value: 'dev', label: 'dev'}, {value: 'staging', label: 'staging'}, {value: 'prod', label: t('prod (production)')}]
 
 /** Add a cluster from a kubeconfig, or (with `replace`) give a cluster a new kubeconfig. */
 export function ClusterAddForm({groups, replace, onClose, onSaved, onGroupCreated}: {groups: Group[]; replace?: Cluster; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void}) {

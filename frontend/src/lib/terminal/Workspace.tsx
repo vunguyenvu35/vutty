@@ -1,9 +1,10 @@
 import {draggingPane, draggingTab, isTerminalTab, leaves, SFTP_TAB_ID, PANE_DRAG, paneRects, setDraggingPane, sideOf, TAB_DRAG, type DropSide, type Rect, type Tab} from '../layout'
 import {baseHostId, protocolOf} from '../hostId'
-import {lazy, Suspense, useState} from 'react'
+import {lazy, Suspense, useEffect, useRef, useState} from 'react'
 import {SftpBrowser} from '../sftp/SftpBrowser'
 import {ServerPanel} from '../server/ServerPanel'
 import {ClusterPanel} from '../server/ClusterPanel'
+import {RedisConnPanel} from '../server/RedisConnPanel'
 import {writeToPane} from './panes'
 import {formatCombo} from '../shortcuts/shortcuts'
 import {OsIcon} from '../ui/OsIcon'
@@ -13,10 +14,11 @@ import {NewTabScreen} from '../shell/NewTabScreen'
 import {ProtocolScreen, type Protocol} from './ProtocolScreen'
 // the viewer (noVNC) is loaded when a VNC tab is first shown
 const VncViewer = lazy(() => import('../vnc/VncViewer').then(m => ({default: m.VncViewer})))
-import type {Cluster, Group, Host, Settings} from '../types'
+import type {Cluster, Group, Host, RedisConn, Settings} from '../types'
 import {resolveTerminalTheme} from './themes'
 import type {Appearance} from '../settings/appearance'
 import {useT} from '../i18n'
+import {AssistantMascot, MascotFigure, characterOf} from '../assistant/Mascot'
 
 interface Props {
   tabs: Tab[]
@@ -57,12 +59,29 @@ interface Props {
   groups?: Group[]
   /** the clusters reached with a kubeconfig: a cluster tab shows the one its leaf names */
   clusters?: Cluster[]
+  /** standalone Redis connections, reached directly by address: a redisconn tab shows the one its leaf names */
+  redisConns?: RedisConn[]
   /** close a whole tab (the Close button of the connecting / protocol screens) */
   onCloseTab?(tabId: string): void
   /** the Show logs button of the connecting screen */
   onShowLogs?(): void
   /** what the Settings tab shows (the tab stays mounted while another one is in front, so its state is kept) */
   renderSettings?(): JSX.Element | null
+  /** the picture drawn faintly over the terminals (a data: URL), and how strongly, in percent */
+  background?: string
+  backgroundOpacity?: number
+  /** the assistant's robot in the corner of a terminal: clicking it opens the assistant */
+  onOpenAssistant?(): void
+  /** which character the assistant is (Settings → Terminal) */
+  character?: string
+  /** the robot's ×; without onOpenAssistant there is no robot */
+  onHideMascot?(): void
+  /** the chat with the assistant, drawn as a speech bubble above the robot (in the corner when the robot is hidden) */
+  assistant?: JSX.Element
+  /** the chat bubble is open */
+  assistantOpen?: boolean
+  /** its × or Escape */
+  onCloseAssistant?(): void
 }
 
 /** Recursive split-pane tree per tab. Every tab stays mounted so its sessions keep running. */
@@ -201,6 +220,9 @@ export function Workspace(p: Props) {
     } else if (tb.kind === 'cluster') {
       const c = (p.clusters ?? []).find(x => 'kube:' + x.id === leaves(tb.root)[0].hostId)
       layer(c ? <ClusterPanel cluster={c} visible={active} onPodShell={p.onPodShell} /> : <div className="side-empty">{t('This cluster no longer exists.')}</div>)
+    } else if (tb.kind === 'redisconn') {
+      const c = (p.redisConns ?? []).find(x => 'redisconn:' + x.id === leaves(tb.root)[0].hostId)
+      layer(c ? <RedisConnPanel conn={c} visible={active} /> : <div className="side-empty">{t('This connection no longer exists.')}</div>)
     } else if (tb.kind === 'sftp') {
       layer(<SftpBrowser main={tb.id === SFTP_TAB_ID} hostId={leaves(tb.root)[0].hostId} hostLabel={tb.sftpLabel ?? ''} nonce={tb.sftpNonce ?? 0} hosts={p.hosts} visible={active} />)
     } else {
@@ -212,9 +234,45 @@ export function Workspace(p: Props) {
     }
   }
 
+  const front = p.tabs.find(x => x.id === p.activeTab)
+  const onTerminal = !!front && (!front.kind || front.kind === 'terminal') && !front.choose
   return (
     <div className="panes" style={{display: p.activeTab ? 'block' : 'none', background: termTheme.background}}>
       {items}
+      {onTerminal && p.background && <div className="term-bg" aria-hidden="true" data-testid="term-bg"
+        style={{backgroundImage: `url("${p.background}")`, opacity: (p.backgroundOpacity ?? 15) / 100}} />}
+      {p.assistant && <AssistantChat open={!!p.assistantOpen && onTerminal} withRobot={!!p.onOpenAssistant} character={p.character} onClose={() => p.onCloseAssistant?.()}>{p.assistant}</AssistantChat>}
+      {onTerminal && p.onOpenAssistant && <AssistantMascot character={p.character} open={p.assistantOpen} onOpen={p.onOpenAssistant} onHide={p.onHideMascot} />}
+    </div>
+  )
+}
+
+/**
+ * The chat with the assistant, as a speech bubble coming out of the robot in the corner of the terminal. It stays mounted
+ * once opened (hidden while closed or while another kind of tab is in front), so the conversation is kept.
+ */
+function AssistantChat(p: {open: boolean; withRobot: boolean; character?: string; onClose(): void; children: JSX.Element}) {
+  const t = useT()
+  const [shown, setShown] = useState(p.open)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!p.open) return
+    setShown(true)
+    // the question box takes the keys at once, like turning to the robot to talk
+    const id = requestAnimationFrame(() => box.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus())
+    return () => cancelAnimationFrame(id)
+  }, [p.open])
+  if (!shown) return null
+  return (
+    <div ref={box} className={'ai-chat' + (p.withRobot ? ' with-robot' : '')} role="dialog" aria-label={t('AI assistant')} data-testid="assistant-chat"
+      style={{display: p.open ? undefined : 'none'}}
+      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); p.onClose() } }}>
+      <div className="ai-chat-head">
+        <MascotFigure character={characterOf(p.character ?? 'robot')} size={22} />
+        <strong>{t('AI assistant')}</strong>
+        <button className="icon ai-chat-close" aria-label={t('Close the AI assistant')} title={t('Close the AI assistant')} onClick={p.onClose}><IconClose size={13} /></button>
+      </div>
+      <div className="ai-chat-body">{p.children}</div>
     </div>
   )
 }

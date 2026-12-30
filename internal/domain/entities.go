@@ -175,6 +175,7 @@ type Data struct {
 	Identities []Identity    `json:"identities"`
 	Snippets   []Snippet     `json:"snippets"`
 	Clusters   []Cluster     `json:"clusters"`
+	RedisConns []RedisConn   `json:"redis_conns"`
 }
 
 // Snippet is a reusable shell script. It is plain text (not a secret) and syncs with the other records.
@@ -203,6 +204,24 @@ type Cluster struct {
 	// ApprovedExec are the login programs (a whole command line each) that the user agreed to run for this cluster.
 	ApprovedExec []string  `json:"approved_exec,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+// RedisConn is a Redis, or Redis Cluster, reached directly by address, with no SSH host in between — for a managed or
+// cloud Redis. The password, when there is one, is a secret of the vault (SecretRef): it never reaches the interface.
+type RedisConn struct {
+	Meta
+	Label   string `json:"label"`
+	GroupID string `json:"group_id,omitempty"`
+	Env     Env    `json:"env,omitempty"`
+	// Addresses are the seed host:port(s) to connect to, comma-separated (more than one only matters for a cluster's
+	// other seed nodes; the first is what Open actually dials).
+	Addresses string `json:"addresses"`
+	Username  string `json:"username,omitempty"`
+	// SecretRef is the vault secret holding the password, when there is one.
+	SecretRef string    `json:"secret_ref,omitempty"`
+	TLS       bool      `json:"tls,omitempty"`
+	DB        int       `json:"db,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // RemoteEntry is one item of a remote directory listing (SFTP).

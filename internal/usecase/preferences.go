@@ -123,10 +123,11 @@ const (
 	syncKeys     = "keys"     // saved keys, passwords and ssh-agent identities (with the secrets of Telnet hosts), but not the kubeconfigs: those go with Clusters
 	syncForwards = "forwards" // port forwards; they point at hosts, so they need Hosts
 	syncSnippets = "snippets" // snippets
-	syncClusters = "clusters" // Kubernetes clusters, with the kubeconfig of each (a secret of the vault that goes with them)
+	syncClusters   = "clusters"    // Kubernetes clusters, with the kubeconfig of each (a secret of the vault that goes with them)
+	syncRedisConns = "redis_conns" // standalone Redis connections, with the password of each (a secret of the vault that goes with them)
 )
 
-var dataKinds = []string{syncHosts, syncKeys, syncForwards, syncSnippets, syncClusters}
+var dataKinds = []string{syncHosts, syncKeys, syncForwards, syncSnippets, syncClusters, syncRedisConns}
 
 // allSyncWhat is every id the user can tick, and the default of SyncWhat: the data first, then the preference groups.
 func allSyncWhat() []string {
@@ -135,6 +136,28 @@ func allSyncWhat() []string {
 		ids = append(ids, g.id)
 	}
 	return ids
+}
+
+// firstSyncKinds is what the first version with What to sync offered: the four kinds of data and the preference groups.
+// A settings file from before SyncSeen was kept has offered these and, of what came later (Kubernetes clusters, Redis
+// connections), only what it has ticked: an unticked later kind was never shown to its user, so it is new to them.
+var firstSyncKinds = []string{syncHosts, syncKeys, syncForwards, syncSnippets, "appearance", "terminal", "language", "shortcuts", "behaviour", "account"}
+
+// tickNewSyncKinds ticks every kind of What to sync this machine has not offered yet, and notes them all as offered.
+// seen nil is a settings file from before SyncSeen: it has offered firstSyncKinds and whatever it has ticked. A kind
+// already offered is left as the user set it. changed says whether anything differs from what was given.
+func tickNewSyncKinds(what, seen []string) (newWhat, newSeen []string, changed bool) {
+	if seen == nil {
+		seen = append(slices.Clone(firstSyncKinds), what...)
+	}
+	newWhat = slices.Clone(what)
+	for _, id := range allSyncWhat() {
+		if !slices.Contains(seen, id) && !slices.Contains(newWhat, id) {
+			newWhat = append(newWhat, id)
+		}
+	}
+	newWhat, newSeen = cleanSyncWhat(newWhat), allSyncWhat()
+	return newWhat, newSeen, !slices.Equal(newWhat, what) || !slices.Equal(newSeen, seen)
 }
 
 // cleanSyncWhat keeps the known ids of a list, once each and in the fixed order. Port forwards without hosts make no

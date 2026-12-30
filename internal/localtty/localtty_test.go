@@ -109,3 +109,24 @@ func TestCwdFollowsTheShell(t *testing.T) {
 		t.Fatalf("Cwd = %q, want %q", got, dir)
 	}
 }
+
+func TestUTF8Env(t *testing.T) {
+	has := func(env []string, kv string) bool {
+		for _, e := range env {
+			if e == kv {
+				return true
+			}
+		}
+		return false
+	}
+	if got := utf8Env([]string{"PATH=/bin"}); !has(got, "LC_CTYPE=en_US.UTF-8") && !has(got, "LC_CTYPE=C.UTF-8") {
+		t.Fatalf("no locale: %v", got)
+	}
+	if got := utf8Env([]string{"LANG=vi_VN.UTF-8"}); len(got) != 1 {
+		t.Fatalf("a UTF-8 locale must stay: %v", got)
+	}
+	got := utf8Env([]string{"LC_ALL=C", "LANG=en_US.UTF-8"})
+	if has(got, "LC_ALL=C") || len(got) != 2 {
+		t.Fatalf("a C LC_ALL must go: %v", got)
+	}
+}

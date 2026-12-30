@@ -44,3 +44,6 @@ id_rsa
 # Release artifacts
 /dist/
 frontend/package.json.md5
+
+# Vite / Vitest cache (vitest run from the repo root writes it here)
+/.vite/

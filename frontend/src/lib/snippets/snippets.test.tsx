@@ -1,4 +1,4 @@
-import {render, screen, waitFor, within} from '@testing-library/react'
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {SnippetsPage} from './SnippetsPage'
 import {SnippetForm} from './SnippetForm'
@@ -11,7 +11,7 @@ const s2: Snippet = {id: 's2', label: 'Disk', description: 'free space', script:
 
 describe('SnippetsPage', () => {
   function setup(canRun = true, snippets = [s1, s2]) {
-    const cb = {onNew: vi.fn(), onRun: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn()}
+    const cb = {onNew: vi.fn(), onRun: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(), onDelete: vi.fn()}
     render(<SnippetsPage snippets={snippets} canRun={canRun} {...cb} />)
     return cb
   }
@@ -23,17 +23,33 @@ describe('SnippetsPage', () => {
     expect(screen.getByText('free space')).toBeInTheDocument()
   })
 
-  it('Run executes, Paste does not, and the other actions are wired', async () => {
+  it('Run executes at once; the rest lives in the "more actions" menu', async () => {
     const cb = setup()
     await userEvent.click(screen.getByLabelText('Run Disk'))
-    await userEvent.click(screen.getByLabelText('Paste Disk'))
-    await userEvent.click(screen.getByLabelText('Edit Disk'))
-    await userEvent.click(screen.getByLabelText('Delete Disk'))
+    const open = () => userEvent.click(screen.getByLabelText('More actions for Disk'))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Type without pressing Enter'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Duplicate'}))
+    await open()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
     await userEvent.click(screen.getByRole('button', {name: 'New snippet'}))
     expect(cb.onRun.mock.calls).toEqual([[s2, true], [s2, false]])
     expect(cb.onEdit).toHaveBeenCalledWith(s2)
+    expect(cb.onDuplicate).toHaveBeenCalledWith(s2)
     expect(cb.onDelete).toHaveBeenCalledWith(s2)
     expect(cb.onNew).toHaveBeenCalled()
+  })
+
+  it('also opens the actions menu with a right-click anywhere on the card', async () => {
+    const cb = setup()
+    fireEvent.contextMenu(screen.getByText('Disk'), {clientX: 50, clientY: 60})
+    expect(screen.getByRole('menu', {name: 'More actions for Disk'})).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}))
+    expect(cb.onDelete).toHaveBeenCalledWith(s2)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('explains that a terminal is needed, and shows an empty state', () => {
@@ -126,7 +142,7 @@ describe('SnippetsPage: filter, sort and view', () => {
   const sn = (id: string, label: string, script: string, updated_at?: string, description?: string): Snippet => ({id, label, script, updated_at, description})
   const list = [sn('1', 'Disk usage', 'df -h', '2026-10-01T00:00:00Z'), sn('2', 'Docker clean', 'docker system prune', '2026-10-20T00:00:00Z', 'free space'), sn('3', 'Alpha tail', 'tail -f /var/log/syslog', '2026-10-10T00:00:00Z')]
   const labels = () => within(screen.getByRole('list', {name: 'Snippets'})).getAllByRole('listitem').map(c => c.querySelector('.label')?.textContent)
-  const mount = () => render(<SnippetsPage snippets={list} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />)
+  const mount = () => render(<SnippetsPage snippets={list} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} />)
   beforeEach(() => localStorage.clear())
 
   it('is sorted by name to begin with, and Name Z–A and Recently changed reorder it', async () => {
@@ -164,7 +180,7 @@ describe('SnippetsPage: filter, sort and view', () => {
   })
 
   it('shows no toolbar when there is nothing to filter', () => {
-    render(<SnippetsPage snippets={[]} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    render(<SnippetsPage snippets={[]} canRun onNew={vi.fn()} onRun={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByLabelText('Search snippets')).toBeNull()
   })
 })

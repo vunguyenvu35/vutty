@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -29,6 +30,7 @@ type Services struct {
 	Exec      *ExecService
 	Server    *ServerService
 	Cluster   *ClusterService
+	RedisConn *RedisConnService
 	Vnc       *VncService
 }
 
@@ -60,6 +62,7 @@ func New(core *Core) *Services {
 		Exec:      NewExecService(core),
 		Server:    server,
 		Cluster:   NewClusterService(core, server),
+		RedisConn: NewRedisConnService(core, server),
 		Vnc:       NewVncService(core),
 	}
 }
@@ -128,6 +131,16 @@ func (s *SettingsService) Save(in Settings) (Settings, error) {
 	s.c.settings.Highlight = in.Highlight
 	s.c.settings.GpuRenderer = in.GpuRenderer
 	s.c.settings.ReduceMotion = in.ReduceMotion
+	s.c.settings.TerminalBackground = strings.TrimSpace(in.TerminalBackground)
+	s.c.settings.TerminalBackgroundOpacity = min(max(in.TerminalBackgroundOpacity, 5), 60)
+	s.c.settings.AssistantMascot = in.AssistantMascot
+	s.c.settings.AssistantCharacter = in.AssistantCharacter
+	if to, ok := renamedCharacters[in.AssistantCharacter]; ok {
+		s.c.settings.AssistantCharacter = to
+	}
+	if !slices.Contains(assistantCharacters, s.c.settings.AssistantCharacter) {
+		s.c.settings.AssistantCharacter = "robot"
+	}
 	s.c.settings.AutoUpdateCheck = in.AutoUpdateCheck
 	s.c.settings.applyAnalyticsConsent(in.AnalyticsConsent)
 	s.c.settings.BiometricOnOpen = in.BiometricOnOpen
@@ -158,6 +171,12 @@ func (s *Settings) applyAnalyticsConsent(answer string) {
 		s.AnalyticsConsent, s.AnalyticsID = "no", ""
 	}
 }
+
+// assistantCharacters are the characters of the assistant in the corner of a terminal (frontend lib/assistant/Mascot.tsx)
+var assistantCharacters = []string{"robot", "screenbot", "tin", "rocket", "crane", "digger", "shiba", "ghost", "slime", "mecha"}
+
+// renamedCharacters carries a character that was replaced over to the one that took its place (owl and panda were dropped)
+var renamedCharacters = map[string]string{"cat": "shiba", "owl": "robot", "panda": "robot"}
 
 var themeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 

@@ -145,6 +145,14 @@ export interface Settings {
   /** the groups of preferences that travel with the sync bundle (backend ids: appearance, terminal, language, shortcuts, behaviour, account) */
   sync_what: string[]
   reduce_motion: boolean
+  /** a picture drawn faintly over every terminal: its path on this computer, '' for none */
+  terminal_bg: string
+  /** how strongly the picture shows, 5..60 percent */
+  terminal_bg_opacity: number
+  /** the assistant's robot in the bottom-right corner of a terminal */
+  assistant_mascot: boolean
+  /** which character that is: robot, screenbot, tin, rocket, crane, digger, shiba, ghost, slime or mecha */
+  assistant_character: string
   /** look for a newer release when the app opens (at most once a day) */
   auto_update_check: boolean
   /** the answer to "Share anonymous usage statistics?": '' (not asked yet), 'yes' or 'no' */
@@ -882,6 +890,53 @@ export interface K8sContainerEdit {
 }
 export interface K8sSidecar {name: string; image: string; command?: string[]; args?: string[]}
 
+/** The Redis tab of the Server panel: a *redis.Client dialed through the panel's SSH connection (see usecase.ServerService, Redis*). */
+/** db: the database this session's connections use (absent from older answers: 0) */
+export interface RedisInfo {mode: 'standalone' | 'cluster'; version: string; role: string; db?: number}
+/** one database as INFO keyspace counts it; an empty one is not listed */
+export interface RedisDB {index: number; keys: number; expires: number}
+export interface RedisDBList {count: number; current: number; dbs: RedisDB[]}
+export interface RedisOverview {
+  mode: 'standalone' | 'cluster'; version: string; role: string; uptime_sec: number; connected_clients: number
+  used_memory: number; used_memory_human: string; ops_per_sec: number; keyspace_hits: number; keyspace_misses: number; db_size: number
+  /** 0 when no limit is set */
+  max_memory: number; max_memory_human: string
+  /** a fork that names itself (Valkey); empty for Redis itself */
+  server_name: string; server_version: string
+  /** every line of INFO, by section, in the server's own order */
+  sections: RedisInfoSection[]
+}
+export interface RedisInfoSection {name: string; fields: {key: string; value: string}[]}
+export interface RedisKeyRow {key: string; type: string; ttl_sec: number; size_bytes: number}
+/** one SCAN page; cursor is "" when there is no more to load */
+export interface RedisKeyList {rows: RedisKeyRow[]; cursor: string}
+export interface RedisZMember {member: string; score: number}
+export interface RedisStreamEntry {id: string; fields: Record<string, string>}
+/** one key's value, read in the shape of its type: only the field of that type is set. truncated says it had more than this read. */
+export interface RedisValue {
+  type: string; ttl_sec: number
+  string?: string; hash?: Record<string, string>; list?: string[]; set?: string[]; zset?: RedisZMember[]; stream?: RedisStreamEntry[]
+  truncated: boolean
+}
+/** one line of CLUSTER NODES */
+export interface RedisNode {
+  id: string; address: string; role: 'master' | 'replica'; master_id: string; slots: string; connected: boolean; self: boolean
+}
+/** what opening one cluster node's own connection answers: a session id every other Redis call works with, like the top-level one */
+export interface RedisNodeSession {sid: string; info: RedisInfo}
+/** one CLI command's reply, formatted the way redis-cli would print it */
+/** switched_db: set when the command was SELECT, which moved the whole tab to that database */
+export interface RedisCLIResult {output: string; switched_db?: number}
+/** one whole key, as Add key writes it and as an export file holds it: only the field of its type is set; ttl_sec -1 is none */
+export interface RedisKeyData {
+  key: string; type: string; ttl_sec: number
+  string?: string; hash?: Record<string, string>; list?: string[]; set?: string[]; zset?: RedisZMember[]
+}
+/** skipped: keys of a type an export cannot carry (a stream); truncated: more keys matched than the export's cap */
+export interface RedisExportResult {entries: RedisKeyData[]; skipped: number; truncated: boolean}
+/** skipped: already there, with replace off; errors: the first few failures, "key: reason" */
+export interface RedisImportResult {imported: number; skipped: number; failed: number; errors: string[]}
+
 /** A Kubernetes cluster reached with a kubeconfig that someone gave the user. The kubeconfig itself stays in the vault. */
 export interface Cluster {
   id: string
@@ -903,6 +958,25 @@ export interface KubeContext {name: string; cluster: string; server: string; use
 /** what a kubeconfig holds: the contexts that can be used, and why the others cannot (by context name) */
 export interface ClusterPreview {contexts: KubeContext[]; problems: Record<string, string>}
 export interface ClusterInput {label: string; group_id: string; env: Env; path: string; kubeconfig: string; context: string; default_namespace?: string}
+
+/** A standalone Redis (or Redis Cluster) reached directly by address, with no SSH host in between. Its password, if any, stays in the vault. */
+export interface RedisConn {
+  id: string
+  label: string
+  group_id?: string
+  env?: Env
+  /** seed host:port(s), comma-separated */
+  addresses: string
+  username?: string
+  tls?: boolean
+  db?: number
+  created_at: string
+  updated_at: string
+}
+/** `password` is only ever sent, never returned: empty on Update leaves the saved one as it is. */
+export interface RedisConnInput {label: string; group_id: string; env: Env; addresses: string; username: string; password: string; tls: boolean; db: number}
+/** what opening a standalone Redis connection answers: a session id, already connected, plus what connecting found */
+export interface RedisConnSession {sid: string; info: RedisInfo}
 
 /** the time on a server and how far it is from UTC, in seconds east */
 export interface ServerClock {

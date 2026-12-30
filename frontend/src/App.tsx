@@ -29,7 +29,7 @@ import {DataPanel} from './lib/panels/DataPanel'
 import {SettingsWindow} from './lib/settings/SettingsWindow'
 import {useAppearance} from './lib/settings/appearance'
 import {CLOSE_HOST_TAB} from './lib/sftp/SftpBrowser'
-import {AI_NEXT_MODEL} from './lib/assistant/AssistantTab'
+import {AI_NEXT_MODEL, AssistantTab} from './lib/assistant/AssistantTab'
 import {SUGGEST_POPUP} from './lib/terminal/suggester'
 import {SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, SidebarTab, TerminalSidebar} from './lib/terminal/Sidebar'
 import {DEFAULT_SETTINGS} from './lib/settings/defaults'
@@ -38,6 +38,8 @@ import {FleetPage} from './lib/server/FleetPage'
 import {FleetMonitor} from './lib/server/FleetMonitor'
 import {ClustersPage} from './lib/server/ClustersPage'
 import {ClusterAddForm, ClusterEditForm} from './lib/server/ClusterForm'
+import {RedisConnsPage} from './lib/server/RedisConnsPage'
+import {RedisConnAddForm, RedisConnEditForm} from './lib/server/RedisConnForm'
 import {TopBar} from './lib/shell/TopBar'
 import {IconPlus, IconSerial, IconTerminal} from './lib/ui/Icons'
 import {recordRecent} from './lib/hosts/recent'
@@ -51,7 +53,7 @@ import {useToast} from './lib/ui/Toast'
 import {useConfirm} from './lib/ui/Confirm'
 import {DragBar} from './lib/ui/DragBar'
 import type {DropSide, Leaf} from './lib/layout'
-import type {Cluster, ForwardType, Group, PortForward, Host, Identity, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
+import type {Cluster, ForwardType, Group, PortForward, Host, Identity, RedisConn, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
 
 type Dialog =
   | {k: 'host'; host?: Host; prefill?: QuickConnect}
@@ -59,6 +61,7 @@ type Dialog =
   | {k: 'forward'; forward?: PortForward; hostId?: string}
   | {k: 'snippet'; snippet?: Snippet}
   | {k: 'cluster'; cluster?: Cluster; replace?: boolean}
+  | {k: 'redisconn'; conn?: RedisConn}
   | {k: 'key'; mode: KeyMode; identity?: Identity}
   | {k: 'serial'}
   | {k: 'data'}
@@ -84,6 +87,7 @@ export default function App({initial}: {/** an app window opened for this place 
   const [identities, setIdentities] = useState<Identity[]>([])
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const [clusters, setClusters] = useState<Cluster[]>([])
+  const [redisConns, setRedisConns] = useState<RedisConn[]>([])
   const [lastTerm, setLastTerm] = useState('') // most recently focused terminal tab
   // the SFTP tab is always there, right after Vaults
   const [tabs, setTabs] = useState<Tab[]>(() => [pinnedSftpTab()])
@@ -96,12 +100,18 @@ export default function App({initial}: {/** an app window opened for this place 
   // the panel on the right of a terminal (hosts, snippets, history, themes): open or closed is remembered
   const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('vutty.sidebar') !== 'closed' } catch { return true } })
   const [sidebarTab, setSidebarTabState] = useState<SidebarTab>(() => {
-    try { const t = localStorage.getItem('vutty.sidebar.tab'); if (t === 'hosts' || t === 'snippets' || t === 'history' || t === 'files' || t === 'themes' || t === 'assistant') return t } catch { /* default */ }
+    try { const t = localStorage.getItem('vutty.sidebar.tab'); if (t === 'hosts' || t === 'snippets' || t === 'history' || t === 'files' || t === 'themes') return t } catch { /* default */ }
     return 'hosts'
   })
   const [sideWidth, setSideWidthState] = useState<number>(() => { try { const n = Number(localStorage.getItem('vutty.sidebar.width')); return n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEFAULT } catch { return SIDE_DEFAULT } })
   const setSideWidth = (w: number) => { setSideWidthState(w); try { localStorage.setItem('vutty.sidebar.width', String(w)) } catch { /* not remembered */ } }
   const setSidebarTab = (t: SidebarTab) => { setSidebarTabState(t); try { localStorage.setItem('vutty.sidebar.tab', t) } catch { /* not remembered */ } }
+  // the chat with the assistant: a speech bubble above the robot in the corner of the terminal
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const toggleAssistant = () => setAssistantOpen(o => !o)
+  const chatPane = useRef('')
+  // a page Settings should show when it opens (bumped so an open Settings tab moves to it too)
+  const [settingsJump, setSettingsJump] = useState<{cat: string; n: number} | undefined>(undefined)
   const toggleSidebar = () => setSidebarOpen(o => { try { localStorage.setItem('vutty.sidebar', o ? 'closed' : 'open') } catch { /* not remembered */ } return !o })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [fill, setFill] = useState<{snippet: Snippet; execute: boolean} | null>(null)
@@ -113,8 +123,9 @@ export default function App({initial}: {/** an app window opened for this place 
 
   const refreshVault = useCallback(async () => setVault(await be.vault.status()), [be])
   const refreshData = useCallback(async () => {
-    const [g, h, i, sn, cl] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[])])
+    const [g, h, i, sn, cl, rc] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[]), be.redisConns.list().catch(() => [] as RedisConn[])])
     setClusters(cl ?? [])
+    setRedisConns(rc ?? [])
     setGroups(g ?? [])
     setHosts(h ?? [])
     setIdentities(i ?? [])
@@ -237,6 +248,14 @@ export default function App({initial}: {/** an app window opened for this place 
   useEffect(() => { const z = (settings.zoom || 100) / 100; document.documentElement.style.setProperty('zoom', String(z)); document.documentElement.style.setProperty('--ui-zoom', String(z)) }, [settings.zoom])
   useEffect(() => { setLanguageSetting(settings.language) }, [settings.language])
   useEffect(() => { document.documentElement.dataset.motion = settings.reduce_motion ? 'reduced' : 'full' }, [settings.reduce_motion])
+  // the terminal background is a file on this computer: read it once per path, as a data: URL the page can draw
+  const [termBg, setTermBg] = useState('')
+  useEffect(() => {
+    if (!settings.terminal_bg) { setTermBg(''); return }
+    let live = true
+    be.system.imageDataUrl(settings.terminal_bg).then(u => { if (live) setTermBg(u) }, () => { if (live) setTermBg('') })
+    return () => { live = false }
+  }, [settings.terminal_bg])
   useEffect(() => { document.documentElement.dataset.os = isMac() ? 'mac' : 'other' }, []) // the window buttons of macOS sit in a bar taller than the top bar: see base.css
 
   // a side panel belongs to the page it was opened on: leaving the home view closes it
@@ -333,6 +352,23 @@ export default function App({initial}: {/** an app window opened for this place 
     try {
       await be.clusters.remove(c.id)
       const open = tabs.find(x => x.kind === 'cluster' && leaves(x.root)[0]?.hostId === 'kube:' + c.id)
+      if (open) setTabs(ts => ts.filter(x => x.id !== open.id))
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
+  // "Open" on a Redis connection: its tab, in a tab of its own (one tab for each connection: opening it again shows that tab)
+  const openRedisConn = (c: RedisConn) => {
+    const have = tabs.find(x => x.kind === 'redisconn' && leaves(x.root)[0]?.hostId === 'redisconn:' + c.id)
+    if (have) { setActive(have.id); return }
+    const t = newTab('redisconn:' + c.id, '')
+    setTabs(ts => [...ts, {...t, kind: 'redisconn' as const, title: uniqueTitle(ts, c.label)}])
+    setActive(t.id)
+  }
+  const delRedisConn = async (c: RedisConn) => {
+    if (!(await confirm(t('Delete the connection "{name}"? Its password, if any, is removed from the vault.', {name: c.label}), {confirmLabel: t('Delete'), danger: true}))) return
+    try {
+      await be.redisConns.remove(c.id)
+      const open = tabs.find(x => x.kind === 'redisconn' && leaves(x.root)[0]?.hostId === 'redisconn:' + c.id)
       if (open) setTabs(ts => ts.filter(x => x.id !== open.id))
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
@@ -513,6 +549,12 @@ export default function App({initial}: {/** an app window opened for this place 
     if (!(await confirm(t('Delete snippet "{name}"?', {name: s.label}), {confirmLabel: t('Delete'), danger: true}))) return
     try { await be.snippets.remove(s.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
   }
+  const dupSnippet = async (s: Snippet) => {
+    try {
+      await be.snippets.save({label: uniqueTitle(snippets.map(x => ({title: x.label})), s.label), description: s.description, script: s.script})
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
   /** Changing page discards an open panel (New host, New group, New snippet, forwards…). */
   const changePage = (p: Page) => {
     if (p !== page) { setPage(p); setDialog(null) }
@@ -523,6 +565,12 @@ export default function App({initial}: {/** an app window opened for this place 
     if (!(await confirm(t('Delete host "{name}"?', {name: h.label}), {confirmLabel: t('Delete'), danger: true}))) return
     try { await be.hosts.deleteHost(h.id); await refreshData() } catch (e) { toast.error(errMsg(e)) }
   }
+  const dupHost = async (h: Host) => {
+    try {
+      await be.hosts.saveHost({...h, id: '', label: uniqueTitle(hosts.map(x => ({title: x.label})), h.label)})
+      await refreshData()
+    } catch (e) { toast.error(errMsg(e)) }
+  }
   const delGroup = async (g: Group) => {
     const inside = groupContents(groups, hosts, g.id)
     const nh = inside.hosts.length
@@ -530,13 +578,20 @@ export default function App({initial}: {/** an app window opened for this place 
     const groupsText = inside.groups ? tn(inside.groups, '{n} group below it', '{n} groups below it') : ''
     const what = hostsText && groupsText ? t('{a} and {b}', {a: hostsText, b: groupsText}) : hostsText || groupsText
     const msg = what ? t('Delete group "{name}" with {what}? The hosts are deleted too, with their port forwards. This cannot be undone.', {name: g.name, what}) : t('Delete group "{name}"? It is empty.', {name: g.name})
-    // the clusters in it are not deleted: they are taken out of the group first
+    // the clusters and Redis connections in it are not deleted: they are taken out of the group first
     const ids = groupAndBelow(groups, g.id)
     const kept = clusters.filter(c => c.group_id && ids.has(c.group_id))
-    const full = kept.length ? msg + ' ' + tn(kept.length, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.') : msg
+    const keptRedis = redisConns.filter(c => c.group_id && ids.has(c.group_id))
+    const keptMsg = kept.length && keptRedis.length
+      ? t('The {clusters} and {conns} in it are kept, without a group.', {clusters: tn(kept.length, '{n} cluster', '{n} clusters'), conns: tn(keptRedis.length, '{n} Redis connection', '{n} Redis connections')})
+      : kept.length ? tn(kept.length, 'The {n} cluster in it is kept, without a group.', 'The {n} clusters in it are kept, without a group.')
+      : keptRedis.length ? tn(keptRedis.length, 'The {n} Redis connection in it is kept, without a group.', 'The {n} Redis connections in it are kept, without a group.')
+      : ''
+    const full = keptMsg ? msg + ' ' + keptMsg : msg
     if (!(await confirm(full, {confirmLabel: t('Delete'), danger: true}))) return
     try {
       for (const c of kept) await be.clusters.update({...c, group_id: undefined})
+      for (const c of keptRedis) await be.redisConns.update(c.id, {label: c.label, group_id: '', env: c.env ?? '', addresses: c.addresses, username: c.username ?? '', password: '', tls: !!c.tls, db: c.db ?? 0})
       await be.hosts.deleteGroup(g.id)
       await refreshData()
     } catch (e) { toast.error(errMsg(e)) }
@@ -552,6 +607,8 @@ export default function App({initial}: {/** an app window opened for this place 
   const termActive = tabs.some(t => t.id === active) ? active : ''
   const onHome = active === 'home' || !termActive
   const activeTabObj = tabs.find(t => t.id === termActive)
+  // the pane the assistant's chat talks about: kept while another kind of tab is in front, so the chat stays mounted
+  if (activeTabObj && isTerminalTab(activeTabObj) && activeTabObj.activePane) chatPane.current = activeTabObj.activePane
   if (termActive && activeTabObj && isTerminalTab(activeTabObj) && lastTerm !== termActive) setLastTerm(termActive)
 
   const saveSettings = (patch: Partial<Settings>) => {
@@ -567,6 +624,7 @@ export default function App({initial}: {/** an app window opened for this place 
   // "Open in a tab" moves it into a tab of the window (VS Code's "open as editor"); while that tab exists the gear, the menu and the
   // key show the tab instead, and the key again goes back to the tab that was in front.
   const settingsTabOpen = tabs.some(x => x.id === SETTINGS_TAB_ID)
+  const openSettingsAt = (cat: string) => { setSettingsJump(j => ({cat, n: (j?.n ?? 0) + 1})); openSettings() }
   const openSettings = (toggle = false) => {
     if (!settingsTabOpen) return setSettingsOpen(o => (toggle ? !o : true))
     if (active === SETTINGS_TAB_ID) {
@@ -661,7 +719,7 @@ export default function App({initial}: {/** an app window opened for this place 
                   <button className="ghost-btn" aria-label={t('Terminal')} title={t('A terminal on this computer')} onClick={() => openDevice('local', 'Local')}><IconTerminal size={14} /> {t('Terminal')}</button>
                   <button className="ghost-btn" aria-label={t('Serial')} title={t('Connect to a serial port')} onClick={() => setDialog({k: 'serial'})}><IconSerial size={14} /> {t('Serial')}</button>
                 </>}
-                onConnect={connect} onEdit={h => setDialog({k: 'host', host: h})} onDelete={delHost}
+                onConnect={connect} onEdit={h => setDialog({k: 'host', host: h})} onDelete={delHost} onDuplicate={dupHost}
                 onForwards={h => { goHome('forwards'); setFwDraft({label: '', type: 'local'}); setDialog({k: 'forward', hostId: h.id}) }} onTelnet={h => openDevice(`telnet:${h.id}`, `${h.label} (Telnet)`)} onEditGroup={g => setDialog({k: 'group', group: g})}
                 onDeleteGroup={delGroup} onQuickConnect={q => setDialog({k: 'host', prefill: q})} />
             )}
@@ -671,7 +729,7 @@ export default function App({initial}: {/** an app window opened for this place 
             )}
             {page === 'snippets' && (
               <SnippetsPage snippets={snippets} canRun={tabs.some(isTerminalTab)} onNew={() => setDialog({k: 'snippet'})}
-                onRun={runSnippet} onRunOnHosts={s => setRunHosts({snippet: s})} onEdit={s => setDialog({k: 'snippet', snippet: s})} onDelete={delSnippet} />
+                onRun={runSnippet} onRunOnHosts={s => setRunHosts({snippet: s})} onEdit={s => setDialog({k: 'snippet', snippet: s})} onDuplicate={dupSnippet} onDelete={delSnippet} />
             )}
             {page === 'knownhosts' && <KnownHostsPage />}
             {page === 'logs' && <LogsPage />}
@@ -679,6 +737,8 @@ export default function App({initial}: {/** an app window opened for this place 
             {page === 'clusters' && <ClustersPage clusters={clusters} groups={groups} onNew={() => setDialog({k: 'cluster'})} onOpen={openCluster}
               onEdit={c => setDialog({k: 'cluster', cluster: c})} onReplace={c => setDialog({k: 'cluster', cluster: c, replace: true})} onDelete={delCluster}
               onNewGroup={() => setDialog({k: 'group'})} onEditGroup={g => setDialog({k: 'group', group: g})} onDeleteGroup={delGroup} onMoveCluster={moveCluster} />}
+            {page === 'redisconns' && <RedisConnsPage conns={redisConns} groups={groups} onNew={() => setDialog({k: 'redisconn'})} onOpen={openRedisConn}
+              onEdit={c => setDialog({k: 'redisconn', conn: c})} onDelete={delRedisConn} />}
 
             {page === 'forwards' && (
               <PortForwardsPage hosts={hosts} draft={dialog?.k === 'forward' && !dialog.forward ? fwDraft : undefined} reloadKey={fwTick}
@@ -703,23 +763,33 @@ export default function App({initial}: {/** an app window opened for this place 
           {dialog?.k === 'cluster' && (dialog.cluster && !dialog.replace
             ? <ClusterEditForm key={dialog.cluster.id} cluster={dialog.cluster} groups={groups} onGroupCreated={() => void refreshData()} onReplace={() => setDialog({k: 'cluster', cluster: dialog.cluster, replace: true})} onChanged={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
             : <ClusterAddForm key={dialog.cluster?.id ?? 'new'} groups={groups} onGroupCreated={() => void refreshData()} replace={dialog.cluster} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(dialog.replace ? t('Kubeconfig replaced') : t('Added {name}', {name: c.label})) }} />)}
+          {dialog?.k === 'redisconn' && (dialog.conn
+            ? <RedisConnEditForm key={dialog.conn.id} conn={dialog.conn} groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={() => { close(); void refreshData() }} />
+            : <RedisConnAddForm key="new" groups={groups} onGroupCreated={() => void refreshData()} onClose={close} onSaved={c => { close(); void refreshData(); toast.info(t('Added {name}', {name: c.label})) }} />)}
           {dialog?.k === 'snippet' && <SnippetForm key={dialog.snippet?.id ?? 'new'} snippet={dialog.snippet} onClose={close} onSaved={() => { close(); void refreshData() }} />}
           {vault?.unlocked && <AnalyticsPrompt onSettings={setSettings} />}
         </div>
-        <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
+        <Workspace tabs={tabs} activeTab={onHome ? '' : termActive} settings={settings} appearance={appearance} shortcuts={bindings} hosts={hosts} onFocusPane={focusPane} onPaneExit={paneExit} onClosePane={closePaneAsk} onToggleBroadcast={broadcastTab} onToggleZoom={zoomPane} onDropTab={dropTab} onMovePane={movePaneTo} onPopPane={popPaneOut} onProtocol={chooseProtocol} onAccessHost={accessHost} onShell={shellInPod} onPodShell={openPodShell} clusters={clusters} redisConns={redisConns} onOpenFromNewTab={openFromBlank} onLocalFromNewTab={localFromBlank} onSelectTab={id => setActive(id)} groups={groups} onCloseTab={closeTab} onShowLogs={() => goHome('logs')}
+          background={termBg} backgroundOpacity={settings.terminal_bg_opacity}
+          character={settings.assistant_character}
+          // it stays while the chat is open: its face shows what the assistant is doing
+          onOpenAssistant={settings.assistant_mascot ? toggleAssistant : undefined}
+          assistantOpen={assistantOpen} onCloseAssistant={() => setAssistantOpen(false)}
+          assistant={chatPane.current ? <AssistantTab paneId={chatPane.current} onOpenSettings={() => openSettingsAt('assistant')} /> : undefined}
+          onHideMascot={() => { saveSettings({assistant_mascot: false}); toast.info(t('The assistant character is hidden. Settings → Terminal shows it again.')) }}
           renderSettings={() => vault && (
-            <SettingsWindow page settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
+            <SettingsWindow page jump={settingsJump} settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
               onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => void closeTab(SETTINGS_TAB_ID)} />
           )} />
         {sidebarOpen && !onHome && activeTabObj && isTerminalTab(activeTabObj) && (
           <TerminalSidebar tab={sidebarTab} onTab={setSidebarTab} hosts={hosts} groups={groups} tabs={tabs} activeTab={termActive} onSelectTab={id => setActive(id)} onCloseTab={closeTab} snippets={snippets} settings={settings} appearance={appearance}
             onInsert={insertIntoTerminal} onSnippet={runSnippet} onNewSnippet={() => { goHome('snippets'); setDialog({k: 'snippet'}) }} onConnect={connect} onSettings={saveSettings}
-            paneId={activeTabObj.activePane} hostId={leaves(activeTabObj.root).find(l => l.id === activeTabObj.activePane)?.hostId} onOpenSettings={() => openSettings()} width={sideWidth} onWidth={setSideWidth} />
+            paneId={activeTabObj.activePane} hostId={leaves(activeTabObj.root).find(l => l.id === activeTabObj.activePane)?.hostId} width={sideWidth} onWidth={setSideWidth} />
         )}
       </div>
 
       {settingsOpen && vault && (
-        <SettingsWindow settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
+        <SettingsWindow jump={settingsJump} settings={settings} appearance={appearance} vault={vault} onSettings={setSettings}
           onVault={() => void refreshVault()} onChanged={() => void refreshData()} onClose={() => setSettingsOpen(false)} onOpenAsTab={settingsToTab} />
       )}
       {fill && (

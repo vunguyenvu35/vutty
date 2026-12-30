@@ -23,6 +23,7 @@ The user guide chapters: [Getting started](user-guide/01-getting-started.md) · 
 | [Architecture (original design)](design/architecture.md) | Read the first design document, kept as written |
 | [AI assistant design](design/ai-assistant.md) | See how the assistant isolates tools and removes secrets |
 | [Kubernetes panel design](design/kubernetes-panel.md) | See every Kubernetes screen and the command behind each button |
+| [Plugin system design](design/plugins.md) | See the proposal for plugins: how they run, how they are developed and the API they get (not built yet) |
 | [Panel roadmap](design/panel-roadmap.md) | See what Panel does, and what is planned or left out on purpose |
 | [Security review](design/security-review.md) | Read the findings of the last review and the known residual risks |
 

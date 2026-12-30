@@ -1,4 +1,4 @@
-import {createEvent, fireEvent, render} from '@testing-library/react'
+import {createEvent, fireEvent, render, within} from '@testing-library/react'
 import {host} from '../../test/fakeBackend'
 import {DEFAULT_SETTINGS} from '../settings/defaults'
 import {draggingPane, graftTab, hasPane, leaves, newTab, PANE_DRAG, paneRects, popPane, setDraggingPane, setDraggingTab, sideOf, splitPane, TAB_DRAG} from '../layout'
@@ -271,5 +271,53 @@ describe('popPane', () => {
     expect(dividers).toEqual([{x: 50, y: 0, w: 0, h: 100, dir: 'row'}])
     const col = splitPane(row, leaves(row.root)[1].id, 'col')
     expect(Array.from(paneRects(col.root).panes.values()).map(r => [r.x, r.y, r.w, r.h])).toEqual([[0, 0, 50, 100], [50, 0, 50, 50], [50, 50, 50, 50]])
+  })
+})
+
+describe('Workspace: background picture and the assistant robot', () => {
+  const term = {...newTab('h1', 'web'), id: 't1'}
+  const sftp = {...newTab('h1', 'files'), id: 't2', kind: 'sftp' as const}
+
+  it('draws the picture over a terminal, at the chosen strength, without catching the mouse', () => {
+    const {getByTestId} = render(<Workspace {...base} tabs={[term]} activeTab="t1" background="data:image/png;base64,AA" backgroundOpacity={30} />)
+    const bg = getByTestId('term-bg')
+    expect(bg.style.backgroundImage).toContain('data:image/png;base64,AA')
+    expect(bg.style.opacity).toBe('0.3')
+  })
+
+  it('shows the robot on a terminal; a click opens the assistant and its × hides it', () => {
+    const onOpen = vi.fn(), onHide = vi.fn()
+    const {getByRole} = render(<Workspace {...base} tabs={[term]} activeTab="t1" onOpenAssistant={onOpen} onHideMascot={onHide} />)
+    fireEvent.click(getByRole('button', {name: 'Open the AI assistant'}))
+    expect(onOpen).toHaveBeenCalledOnce()
+    fireEvent.click(getByRole('button', {name: 'Hide the assistant character'}))
+    expect(onHide).toHaveBeenCalledOnce()
+  })
+
+  it('opens the chat as a bubble above the robot; × and Escape close it, and it stays mounted while closed', () => {
+    const onClose = vi.fn()
+    const chat = <div><textarea aria-label="question" /></div>
+    const {getByRole, getByTestId, queryByTestId, rerender} = render(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen={false} onCloseAssistant={onClose} />)
+    expect(queryByTestId('assistant-chat')).toBeNull() // never opened: not drawn at all
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen onCloseAssistant={onClose} />)
+    const box = getByTestId('assistant-chat')
+    expect(box).toHaveClass('with-robot')
+    expect(getByRole('button', {name: 'Close the AI assistant', expanded: true})).toBeInTheDocument() // the robot
+    fireEvent.keyDown(getByRole('textbox', {name: 'question'}), {key: 'Escape'})
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(box).getByRole('button', {name: 'Close the AI assistant'}))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    // another kind of tab in front: hidden, but kept
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t2" onOpenAssistant={vi.fn()} assistant={chat} assistantOpen onCloseAssistant={onClose} />)
+    expect(getByTestId('assistant-chat').style.display).toBe('none')
+  })
+
+  it('shows neither on a tab that is not a terminal, nor the robot without onOpenAssistant', () => {
+    const {queryByTestId, rerender} = render(<Workspace {...base} tabs={[term, sftp]} activeTab="t2" background="data:x" onOpenAssistant={vi.fn()} />)
+    expect(queryByTestId('term-bg')).toBeNull()
+    expect(queryByTestId('assistant-mascot')).toBeNull()
+    rerender(<Workspace {...base} tabs={[term, sftp]} activeTab="t1" background="data:x" />)
+    expect(queryByTestId('term-bg')).not.toBeNull()
+    expect(queryByTestId('assistant-mascot')).toBeNull()
   })
 })

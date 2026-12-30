@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -246,6 +247,45 @@ func NormalizeCluster(c *Cluster) error {
 	case "", EnvProd, EnvStaging, EnvDev:
 	default:
 		return errors.New("unknown environment")
+	}
+	return nil
+}
+
+// NormalizeRedisConn checks a standalone Redis connection: a name, at least one address, each a valid host:port.
+func NormalizeRedisConn(x *RedisConn) error {
+	x.Label = strings.TrimSpace(x.Label)
+	if x.Label == "" {
+		return errors.New("a name is required")
+	}
+	if len(x.Label) > 100 {
+		return errors.New("that name is too long")
+	}
+	switch x.Env {
+	case "", EnvProd, EnvStaging, EnvDev:
+	default:
+		return errors.New("unknown environment")
+	}
+	var addrs []string
+	for _, a := range strings.Split(x.Addresses, ",") {
+		a = strings.TrimSpace(a)
+		if a == "" {
+			continue
+		}
+		host, port, err := net.SplitHostPort(a)
+		if err != nil || host == "" {
+			return fmt.Errorf("%q is not a valid address (host:port)", a)
+		}
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("%q does not have a valid port", a)
+		}
+		addrs = append(addrs, a)
+	}
+	if len(addrs) == 0 {
+		return errors.New("enter at least one address (host:port)")
+	}
+	x.Addresses = strings.Join(addrs, ",")
+	if x.DB < 0 || x.DB > 15 {
+		return errors.New("the database index must be between 0 and 15")
 	}
 	return nil
 }

@@ -53,6 +53,14 @@ type Settings struct {
 	// GpuRenderer draws the terminal that has the focus with WebGL, which stays fast on a screen redrawn with every cell coloured (on by default)
 	GpuRenderer  bool `json:"gpu_renderer"`
 	ReduceMotion bool `json:"reduce_motion"` // turn animations off
+	// TerminalBackground is the path of an image drawn faintly over every terminal ("" for none), at
+	// TerminalBackgroundOpacity percent (5..60). Both belong to this machine: the path means nothing on another one.
+	TerminalBackground        string `json:"terminal_bg"`
+	TerminalBackgroundOpacity int    `json:"terminal_bg_opacity"`
+	// AssistantMascot shows the assistant's little robot in the bottom-right corner of a terminal; a click opens the assistant (on by default)
+	AssistantMascot bool `json:"assistant_mascot"`
+	// AssistantCharacter is which character that is: robot (the default), screenbot, tin, rocket, crane, digger, shiba, ghost, slime or mecha
+	AssistantCharacter string `json:"assistant_character"`
 	// AutoUpdateCheck: look for a newer release on GitHub when the app opens, at most once a day (on by default)
 	AutoUpdateCheck bool `json:"auto_update_check"`
 	// AnalyticsConsent is the answer to "Share anonymous usage statistics?": "" (not asked yet), "yes" or "no". Nothing is
@@ -81,12 +89,16 @@ type Settings struct {
 	// the UI cannot set it.
 	SyncWhat     []string             `json:"sync_what"`
 	PrefsUpdated map[string]time.Time `json:"prefs_updated"`
+	// SyncSeen is every id of What to sync this machine has offered so far, ticked or not. A kind a later version adds is
+	// not in it, so it is ticked once on the first start that knows it (see tickNewSyncKinds), while one the user unticked
+	// stays unticked. The UI cannot set it.
+	SyncSeen []string `json:"sync_seen"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Theme: "dark", TerminalTheme: "auto", FontSize: 13, FontFamily: "Menlo, Monaco, 'Courier New', monospace",
 		CursorStyle: "block", CursorBlink: true, CopyOnSelect: true, RightClick: "paste", Scrollback: 10000, AutoLockMinutes: 15,
-		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), Shortcuts: map[string]string{}}
+		Language: "auto", Zoom: 100, ConfirmProd: true, LockOnSleep: true, SessionLog: SessionLogOff, Highlight: true, GpuRenderer: true, TerminalBackgroundOpacity: 15, AssistantMascot: true, AssistantCharacter: "robot", AskProtocol: true, BiometricOnOpen: true, AutoUpdateCheck: true, Suggest: true, SyncWhat: allSyncWhat(), SyncSeen: allSyncWhat(), Shortcuts: map[string]string{}}
 }
 
 // Core wires the packages together; the services below share one instance.
@@ -176,6 +188,17 @@ func NewCore(dir string, opt Options) (*Core, error) {
 	c.settings = defaultSettings()
 	if b, err := os.ReadFile(filepath.Join(c.DataDir, "settings.json")); err == nil {
 		_ = json.Unmarshal(b, &c.settings)
+		var probe struct {
+			Seen *[]string `json:"sync_seen"`
+		}
+		if _ = json.Unmarshal(b, &probe); probe.Seen == nil { // a file from before SyncSeen was kept: not the default "all seen"
+			c.settings.SyncSeen = nil
+		}
+		var changed bool
+		c.settings.SyncWhat, c.settings.SyncSeen, changed = tickNewSyncKinds(c.settings.SyncWhat, c.settings.SyncSeen)
+		if changed {
+			_ = c.saveSettings() // so the next start does not tick again what the user unticks after this one
+		}
 	}
 	c.Vault.SetAutoLock(time.Duration(c.settings.AutoLockMinutes) * time.Minute)
 	c.Vault.OnLock(func() { c.emit("vault:locked") })

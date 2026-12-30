@@ -42,7 +42,14 @@
 .sp-sort { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .sp-sort:hover:not(:disabled) { background: none; color: var(--text, inherit); }
 .sp-table td { padding: 12px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* a row that opens on a click anywhere in it, not only on its name, so the whole row is the target */
+.sp-table tbody tr.sp-row-click { cursor: pointer; }
 .sp-table tr:last-child td { border-bottom: 0; }
+.sp-table tbody tr:hover { background: var(--bg-3); }
+/* a table that owns the view's whole remaining height (its .sp-view needs class "fill" too) scrolls on its own, with a
+   sticky header, so the toolbar above it and a "Load more" button below it never scroll out of view */
+.sp-table.sp-table-scroll { flex: 1; min-height: 160px; overflow: auto; }
+.sp-table.sp-table-scroll thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
 .sp-table .n { text-align: right; font-variant-numeric: tabular-nums; }
 .sp-table .m, .sp-note.m { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
 .sp-cmd { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
@@ -58,8 +65,66 @@
 .sp-log-line { white-space: pre-wrap; word-break: break-word; }
 .sp-log-line.err { color: var(--danger); }
 .sp-log-line.warn { color: var(--warn); }
+.sp-cli-prompt { color: var(--muted); }
+.sp-cli-cmd::before { content: "> "; color: var(--muted); }
+.sp-cli-input { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sp-track i { transition: none; } }
 .sp-view.fill { flex: 1; min-height: 0; }
+/* .sp-keep (kubernetes.css) sizes to its content by default, which every other tab wants (the page itself scrolls); a
+   view with its own internal scroll region (Redis Keys, Redis CLI) needs its wrapper to actually fill the space instead,
+   the same opt-in "fill" as .sp-view, so the real height reaches that view's own flex:1 child. */
+.sp-keep.fill { flex: 1; min-height: 0; }
+/* the Keys view: a prefix tree on the left (its own scroll, fixed width) next to the filterable table (unchanged,
+   still growing to fill the rest), the same two-pane shape as a folder tree beside a file list. */
+.sp-keys-layout { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 14px; align-items: stretch; }
+.sp-tree-pane { position: relative; flex: none; display: flex; min-height: 0; }
+.sp-tree-pane.resizing { user-select: none; }
+.sp-tree-pane.resizing, .sp-tree-pane.resizing * { cursor: col-resize; }
+/* the handle sits in the gap between the tree and the table, a little wider than it looks, so it is easy to grab */
+.sp-tree-resizer { position: absolute; top: 0; bottom: 0; right: -11px; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.sp-tree-resizer::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background .12s; }
+.sp-tree-resizer:hover::after, .sp-tree-resizer:focus-visible::after, .sp-tree-pane.resizing .sp-tree-resizer::after { background: var(--accent); }
+.sp-tree-resizer:focus-visible { outline: none; }
+.sp-tree { width: 100%; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--bg-2); border-radius: 8px; padding: 6px; }
+.sp-tree-row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px 0 0; border-radius: 6px; cursor: pointer; }
+.sp-tree-row:hover { background: var(--bg-3); }
+.sp-tree-row.on { background: var(--bg-3); }
+.sp-tree-row.on .sp-tree-name { color: var(--accent); }
+.sp-tree-row.sp-tree-root { font-weight: 600; padding-left: 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); border-radius: 0; padding-bottom: 6px; }
+.sp-tree-twisty { width: 16px; height: 16px; flex: none; display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
+.sp-tree-twisty svg { transition: transform .1s; }
+.sp-tree-twisty.open svg { transform: rotate(90deg); }
+/* the icon tells key from folder at a glance, not just the twisty arrow (easy to miss at this size): a folder is
+   accent-colored like the tree's other navigation, a key is muted like a leaf, since opening it is the main action */
+.sp-tree-name { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; cursor: pointer; padding: 0; }
+.sp-tree-name svg { flex: none; }
+.sp-tree-name.is-folder svg { color: var(--accent); }
+.sp-tree-name.is-key svg { color: var(--muted); }
+.sp-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-tree-count { color: var(--muted); font-size: 11.5px; flex: none; }
+.sp-tree-type { color: var(--muted); font-size: 11px; flex: none; }
+.sp-tree-note { padding: 6px 8px; }
+
+/* a record's value, right-docked over whatever view is open, closed by its × button, Escape or a click on the dimmed
+   backdrop — same visual language as the app's other side panels (hosts-terminal.css), kept separate from them since
+   this one overlays its own view instead of sitting beside it in a row */
+.sp-drawer-back { position: fixed; inset: 0; background: #0009; z-index: 40; display: flex; justify-content: flex-end; }
+.sp-drawer { position: relative; width: 460px; max-width: 90vw; height: 100%; background: var(--bg-2); border-left: 1px solid var(--line); box-shadow: -18px 0 40px #0006; display: flex; flex-direction: column; animation: slide-in .16s ease-out; }
+.sp-drawer-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sp-drawer-head .sp-pill, .sp-drawer-head button.icon { flex: none; }
+/* a long key would otherwise wrap onto the close button; it truncates instead, with the full name on hover (title) */
+.sp-drawer-head h2 { flex: 1; min-width: 0; margin: 0; font: 13px ui-monospace, Menlo, monospace; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+/* a section of the drawer (TTL, the value itself): a shade lighter than the drawer's own background, so it reads as
+   its own panel rather than disappearing into it. */
+.sp-drawer-card { background: var(--bg-3); }
+.sp-drawer-card table { margin-top: 2px; }
+.sp-ttl-input { width: 100px; appearance: textfield; }
+.sp-ttl-input::-webkit-outer-spin-button, .sp-ttl-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sp-value-edit { max-height: 360px; resize: vertical; }
+/* in the value panel a long value gets the room the panel has: the editor grows with it instead of stopping at 360px */
+.sp-drawer .sp-value-edit { min-height: 220px; max-height: none; height: max(220px, calc(100vh - 470px)); }
+.sp-pre-inline { margin: 0; font: 12.5px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .sp-head .sp-reboot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--bad, #e5484d); }
 .sp-head .sp-access { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--text); }
 /* the buttons of the head sit together at the right: the first one pushes them there */
@@ -222,3 +287,165 @@ button[aria-busy=true]:disabled { opacity: .7; cursor: progress; }
 .vnc-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
 .vnc-screen { position: absolute; inset: 0; }
 .vnc-login { display: grid; gap: 10px; width: min(320px, 90%); padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel, var(--bg)); }
+
+/* the Keys view's own toolbar: the filter grows to take the room, the actions sit together at the right, Add key the
+   one filled button since creating is the main thing done from here */
+.rk-keys { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.rk-bar { flex-wrap: nowrap; gap: 10px; }
+.rk-bar .rk-filter { flex: 1 1 320px; max-width: 640px; }
+.rk-bar > .sp-note { white-space: nowrap; }
+.rk-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.rk-actions .rk-add { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; margin-right: 4px; }
+
+/* Add key / Export / Import dialogs */
+.rk-form { display: flex; flex-direction: column; gap: 16px; }
+.rk-form label.field { margin: 0; }
+.rk-form .mono, .rk-preview, .rk-file b { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.rk-form input:not([type=checkbox]):not([type=radio]), .rk-form textarea { width: 100%; box-sizing: border-box; }
+.rk-form textarea { resize: vertical; min-height: 128px; line-height: 1.5; }
+.rk-group > span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; letter-spacing: .03em; }
+.rk-rows { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; padding-right: 2px; }
+.rk-row { display: grid; grid-template-columns: 1fr 1fr 30px; gap: 6px; align-items: center; }
+.rk-row.one { grid-template-columns: 1fr 30px; }
+.rk-row.score { grid-template-columns: 1fr 120px 30px; }
+.rk-row button.icon { color: var(--muted); }
+.rk-row button.icon:hover:not(:disabled) { color: var(--danger); }
+.rk-add-row { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 8px; font-size: 12.5px; color: var(--accent); }
+.rk-ttl-row { display: flex; align-items: center; gap: 10px; }
+.rk-ttl-row .rk-ttl { width: 120px !important; flex: none; appearance: textfield; }
+.rk-ttl::-webkit-outer-spin-button, .rk-ttl::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rk-hint { color: var(--muted); font-size: 12px; margin: 0; }
+.rk-warn { color: var(--danger); font-size: 12px; margin: 0; }
+.rk-choices { display: flex; flex-direction: column; gap: 8px; }
+.rk-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .12s, background .12s; }
+.rk-choice:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.rk-choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rk-choice input[type=radio] { width: auto; flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.rk-choice > span { flex: 1; min-width: 0; }
+.rk-choice b { display: block; font-weight: 600; font-size: 13px; }
+.rk-choice small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.rk-file { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rk-file b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
+.rk-preview { list-style: none; margin: 0; padding: 6px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-height: 190px; overflow: auto; }
+.rk-preview li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.rk-preview li:last-child { border-bottom: 0; }
+.rk-preview .k { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-preview .rk-more { color: var(--muted); justify-content: center; font-family: inherit; }
+.rk-errors li { color: var(--danger); }
+
+/* Redis Overview: a heading with the product and the refresh controls, the numbers at a glance, then INFO by section. */
+.ro { gap: 14px; overflow: auto; min-height: 0; container-type: inline-size; }
+.ro-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ro-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.ro-title h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.ro-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ro-auto { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+.ro-auto .switch { transform: scale(.85); }
+
+/* nine numbers: one row when there is room, else 5 + 4, else 3 × 3, never a lone straggler */
+.ro-stats { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 700px) { .ro-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 1180px) { .ro-stats { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.ro-stat { gap: 2px; padding: 11px 14px 12px; }
+.ro-stat h3 { margin-bottom: 2px; }
+.ro-stat-value { font: 500 17px/1.3 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ro-stat .sp-note { font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.ro-meter { height: 4px; border-radius: 2px; background: var(--bg-3); overflow: hidden; margin-top: 6px; }
+.ro-meter span { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .3s; }
+.ro-meter span.warm { background: #e0a23b; }
+.ro-meter span.hot { background: var(--danger); }
+
+.ro-info-bar { margin-top: 4px; }
+.ro-filter { flex: 1 1 260px; max-width: 420px; }
+.ro-info-bar .ro-actions button { font-size: 12px; color: var(--muted); }
+.ro-info-bar .ro-actions button:hover { color: var(--fg); }
+
+.ro-sections { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+.ro-sec { border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); overflow: hidden; }
+.ro-sec-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 13px; font-weight: 600; color: var(--fg); cursor: pointer; }
+.ro-sec-head:hover:not(:disabled) { background: var(--bg-3); }
+.ro-sec-head:disabled { cursor: default; opacity: 1; }
+.ro-sec-name { flex: 1; min-width: 0; }
+.ro-sec-count { font: 500 11.5px/1 ui-monospace, Menlo, monospace; color: var(--muted); padding: 3px 7px; border-radius: 10px; background: var(--bg-3); }
+.ro-sec-head svg { color: var(--muted); transform: rotate(-90deg); transition: transform .15s; flex: none; }
+.ro-sec.open .ro-sec-head svg { transform: none; }
+.ro-sec.open .ro-sec-head { border-bottom: 1px solid var(--line); }
+.ro-fields { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ro-fields th, .ro-fields td { padding: 5px 14px; text-align: left; vertical-align: top; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ro-fields tr:first-child th, .ro-fields tr:first-child td { border-top: 0; }
+.ro-fields th { width: 38%; max-width: 320px; font: 400 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); word-break: break-all; }
+.ro-fields td { font: 400 12px/1.5 ui-monospace, Menlo, monospace; word-break: break-all; user-select: text; }
+.ro-fields tr:hover th, .ro-fields tr:hover td { background: color-mix(in srgb, var(--bg-3) 50%, transparent); }
+.ro-fields mark, .ro-sec-name mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.ro-none { padding: 10px 14px; }
+
+/* the string editor: the value, then a footer with what state it is in and the Save button on the right */
+.rk-edit { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); overflow: hidden; transition: border-color .12s; }
+.rk-edit:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.rk-edit .sp-value-edit { border: 0; border-radius: 0; background: transparent; margin: 0; padding: 10px 12px; outline: none; box-shadow: none; }
+.rk-edit-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg-3) 40%, transparent); }
+.rk-edit-state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-edit.dirty .rk-edit-state { color: var(--fg); }
+.rk-dot { width: 7px; height: 7px; border-radius: 50%; background: #e0a23b; flex: none; }
+.rk-edit-foot button { padding: 5px 12px; font-size: 12.5px; }
+.rk-save { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.rk-save:disabled { opacity: .45; }
+
+/* the value drawer's own controls: a bordered secondary button, so it reads as a button on the card's background */
+.rk-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--fg); }
+.rk-btn:hover:not(:disabled) { background: var(--bg-2); border-color: color-mix(in srgb, var(--fg) 20%, var(--line)); }
+.rk-btn:disabled { opacity: .45; }
+.rk-btn-accent { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); color: var(--accent); font-weight: 600; }
+.rk-btn-accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: var(--accent); }
+
+.rk-ttl-card { gap: 10px; }
+.rk-ttl-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rk-ttl-now { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.rk-ttl-now .rk-dot { background: var(--muted); }
+.rk-ttl-now.on { color: var(--fg); }
+.rk-ttl-now.on .rk-dot { background: #e0a23b; }
+.rk-ttl-set { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rk-input-unit { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); overflow: hidden; transition: border-color .12s; }
+.rk-input-unit:focus-within { border-color: var(--accent); }
+.rk-input-unit input.sp-ttl-input { width: 110px; border: 0; border-radius: 0; background: transparent; padding: 5px 8px; font: 500 12.5px ui-monospace, Menlo, monospace; outline: none; box-shadow: none; }
+.rk-input-unit span { padding: 0 9px; font-size: 11.5px; color: var(--muted); border-left: 1px solid var(--line); align-self: stretch; display: grid; place-items: center; }
+.rk-presets { display: inline-flex; gap: 4px; }
+.rk-chip { padding: 4px 9px; font: 500 11.5px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); }
+.rk-chip:hover { color: var(--fg); background: var(--bg-2); }
+.rk-chip.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rk-ttl-set .rk-btn-accent { margin-left: auto; }
+
+/* the row a right-click menu is open for stays marked while the menu is up */
+.sp-tree-row.ctx { background: var(--bg-3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.sp-table tbody tr.ctx td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* a filtered search still walking the keyspace */
+.rk-searching { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); font-size: 12.5px; color: var(--muted); }
+.rk-searching > span:not(.rk-spin) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-spin { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rk-spin .8s linear infinite; }
+@keyframes rk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rk-spin { animation-duration: 2.4s; } }
+
+/* the Redis tab's top bar: one row of controls the height of the view switcher, kept apart from what is under it */
+.rd-top { margin-bottom: 12px; min-height: 34px; }
+.rd-top > .danger { height: 30px; }
+/* the database picker: a compact field the height of the view switcher, the icon standing for its label */
+.rd-db { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding-left: 10px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--bg); color: var(--muted); transition: border-color .12s; }
+.rd-db:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.rd-db:focus-within { border-color: var(--accent); }
+.rd-db.busy { opacity: .6; }
+.rd-db svg { flex: none; }
+.rd-db select { width: auto; min-width: 0; height: 32px; padding: 0 30px 0 6px; border: 0; border-radius: 8px; background-color: transparent;
+  background-position: right 10px center; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rd-db select:focus { background-color: transparent; border: 0; }
+
+/* the value panel's resize handle, on its left edge */
+.sp-drawer { max-width: 92vw; }
+.sp-drawer-resizer { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.sp-drawer-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
+.sp-drawer-resizer:hover::after, .sp-drawer-resizer:focus-visible::after, .sp-drawer-back.resizing .sp-drawer-resizer::after { background: var(--accent); }
+.sp-drawer-resizer:focus-visible { outline: none; }
+.sp-drawer-back.resizing, .sp-drawer-back.resizing * { cursor: col-resize; user-select: none; }
+.sp-drawer-back.resizing .sp-drawer { animation: none; }

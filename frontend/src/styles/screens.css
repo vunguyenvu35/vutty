@@ -28,6 +28,8 @@
 .perm-octal { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .perm-octal input { width: 64px; text-align: center; margin-left: 8px; }
 .ctx-menu .danger-item { color: var(--danger, #ef5b5b); }
+.ctx-menu .danger-item .ctx-menu-icon { color: inherit; }
+.ctx-menu .danger-item:hover:not(:disabled), .ctx-menu .danger-item:focus-visible { background: #ef5b5b1f; }
 
 /* dragging a host onto a group */
 .card.drop-over { border-color: var(--accent); background: var(--accent-soft); }

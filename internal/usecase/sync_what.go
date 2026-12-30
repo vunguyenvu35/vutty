@@ -13,8 +13,10 @@ func (c *Core) syncWhat() []string {
 	return slices.Clone(c.settings.SyncWhat)
 }
 
-// secretsOf keeps the secrets of one side: the kubeconfigs of the clusters, or all the others (keys, passwords, Telnet logins). They
-// are ticked apart: a cluster is useless without its kubeconfig, and the kubeconfig has no use apart from its cluster.
+// secretsOf keeps the secrets of one side: the kubeconfigs of the clusters, or all the others (keys, passwords, Telnet logins —
+// a standalone Redis connection's password included, since it has the same Kind as any other password and travels with Keys
+// and passwords, not with its own record). They are ticked apart: a cluster is useless without its kubeconfig, and the
+// kubeconfig has no use apart from its cluster.
 func secretsOf(secrets []domain.Secret, kubeconfigs bool) []domain.Secret {
 	var out []domain.Secret
 	for _, s := range secrets {
@@ -42,6 +44,9 @@ func selectData(d domain.Data, secrets []domain.Secret, what []string) (domain.D
 	} else {
 		d.Clusters = nil
 	}
+	if !slices.Contains(what, syncRedisConns) {
+		d.RedisConns = nil
+	}
 	if !slices.Contains(what, syncForwards) {
 		d.Forwards = nil
 	}
@@ -65,6 +70,9 @@ func keepUnticked(merged, own domain.Data, mergedSecrets, ownSecrets []domain.Se
 		merged.Clusters, clusters = own.Clusters, ownSecrets
 	}
 	mergedSecrets = append(secretsOf(keys, false), secretsOf(clusters, true)...)
+	if !slices.Contains(what, syncRedisConns) {
+		merged.RedisConns = own.RedisConns
+	}
 	if !slices.Contains(what, syncForwards) {
 		merged.Forwards = own.Forwards
 	}

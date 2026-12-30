@@ -801,7 +801,7 @@ describe('SettingsWindow: What to sync can be folded', () => {
     await userEvent.click(head)
     expect(screen.queryByRole('checkbox', {name: /Language/})).not.toBeInTheDocument()
     expect(screen.getByRole('button', {name: /What to sync/})).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('11 of 11 selected')).toBeInTheDocument()
+    expect(screen.getByText('12 of 12 selected')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', {name: /What to sync/}))
     expect(await screen.findByRole('checkbox', {name: /Language/})).toBeChecked()
   })
@@ -888,5 +888,52 @@ describe('SettingsWindow: anonymous usage statistics', () => {
     await waitFor(() => expect(be.state.settings.analytics_consent).toBe('yes'))
     await userEvent.click(screen.getByRole('switch', {name: 'Share anonymous usage statistics'}))
     await waitFor(() => expect(be.state.settings.analytics_consent).toBe('no'))
+  })
+})
+
+describe('SettingsWindow: What to sync, Redis connections', () => {
+  it('ticks and unticks the Redis connections on their own, apart from the keys', async () => {
+    const {be} = setup()
+    await tab('Sync')
+    const redis = await screen.findByRole('checkbox', {name: /^Redis connections/})
+    expect(redis).toBeChecked()
+    await userEvent.click(redis)
+    await waitFor(() => expect(be.state.settings.sync_what).not.toContain('redis_conns'))
+    expect(be.state.settings.sync_what).toContain('keys') // the keys are not taken off with them
+    expect(screen.getByRole('checkbox', {name: /^Keys and passwords/})).toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', {name: /^Redis connections/}))
+    await waitFor(() => expect(be.state.settings.sync_what).toContain('redis_conns'))
+  })
+})
+
+describe('SettingsWindow: background and assistant', () => {
+  it('saves a chosen picture and its strength, removes it, and turns the robot off', async () => {
+    const {be} = setup()
+    await tab('Terminal')
+    await userEvent.click(await screen.findByRole('button', {name: 'Choose a background picture'}))
+    await waitFor(() => expect(be.state.settings.terminal_bg).toBe('/tmp/picked'))
+    expect(await screen.findByTestId('term-bg-path')).toHaveTextContent('/tmp/picked')
+    const range = screen.getByRole('slider', {name: 'Picture strength'})
+    fireEvent.change(range, {target: {value: '40'}})
+    fireEvent.pointerUp(range)
+    await waitFor(() => expect(be.state.settings.terminal_bg_opacity).toBe(40))
+    await userEvent.click(screen.getByRole('button', {name: 'Remove'}))
+    await waitFor(() => expect(be.state.settings.terminal_bg).toBe(''))
+    const picker = screen.getByRole('radiogroup', {name: 'Character'})
+    expect(within(picker).getByRole('radio', {name: 'Robot'})).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(within(picker).getByRole('radio', {name: 'Mecha'}))
+    await waitFor(() => expect(be.state.settings.assistant_character).toBe('mecha'))
+    await userEvent.click(screen.getByRole('switch', {name: 'Assistant character'}))
+    await waitFor(() => expect(be.state.settings.assistant_mascot).toBe(false))
+    expect(within(picker).getByRole('radio', {name: 'Shiba'})).toBeDisabled()
+  })
+
+  it('does not save a file that is not a picture', async () => {
+    const {be} = setup()
+    be.system.imageDataUrl = async () => { throw new Error('choose a PNG, JPEG, GIF or WebP picture') }
+    await tab('Terminal')
+    await userEvent.click(await screen.findByRole('button', {name: 'Choose a background picture'}))
+    expect(await screen.findByText(/choose a PNG/)).toBeInTheDocument()
+    expect(be.state.settings.terminal_bg).toBe('')
   })
 })
