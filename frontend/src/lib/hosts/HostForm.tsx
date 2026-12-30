@@ -10,6 +10,7 @@ import {errMsg, parseTags} from '../util'
 import {IconCheckCircle, IconEye, IconEyeOff, IconPlus, IconServer, IconWarn, IconXCircle} from '../ui/Icons'
 import {Switch} from '../ui/Switch'
 import {AuthPrompt} from '../ui/AuthPrompt'
+import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 import type {AiPolicy, AuthChallenge, ConnectionTest, Group, Host, HostKeyPrompt, Identity, Settings} from '../types'
 
 interface Props {
@@ -29,6 +30,8 @@ interface Props {
   onDraft?(text: string): void
 }
 
+type InnerProps = Props & {onDiscardDraft(): void}
+
 type Test = {state: 'idle'} | {state: 'running'} | {state: 'done'; result: ConnectionTest} | {state: 'failed'; message: string}
 
 let testSeq = 0
@@ -38,7 +41,12 @@ let testSeq = 0
  * (username + password, or a key identity) → options. Test connection checks the typed values without
  * saving anything; Connect saves and opens a terminal.
  */
-export function HostForm({host, isNew, groups, defaultGroupId, hosts, identities, onClose, onSaved, onConnect, onDraft}: Props) {
+export function HostForm(props: Props) {
+  const [gen, restart] = useRemount()
+  return <HostFormInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function HostFormInner({host, isNew, groups, defaultGroupId, hosts, identities, onClose, onSaved, onConnect, onDraft, onDiscardDraft}: InnerProps) {
   const t = useT()
   const tn = useTn()
   const be = useBackend()
@@ -46,7 +54,7 @@ export function HostForm({host, isNew, groups, defaultGroupId, hosts, identities
   const [appTheme, setAppTheme] = useState<Settings['theme']>('dark')
   const appearance = useAppearance(appTheme)
   useEffect(() => { void be.settings.get().then(s => { setAppSetting(s.terminal_theme || 'auto'); setAppTheme(s.theme) }).catch(() => {}) }, [be])
-  const [f, setF] = useState({
+  const blank = {
     label: host?.label ?? '',
     hostname: host?.hostname ?? '',
     port: String(host?.port ?? 22),
@@ -82,7 +90,11 @@ export function HostForm({host, isNew, groups, defaultGroupId, hosts, identities
     terminal_theme: host?.terminal_theme ?? '',
     ai_policy: (host?.ai_policy ?? '') as AiPolicy,
     forward_agent: !!host?.forward_agent,
-  })
+  }
+  // gives back what was typed last time: a brand-new host, or the edits of this host (not a host filled in by quick connect or a link)
+  const draftOf = useDraft<Partial<typeof blank>>(!host ? 'host:new' : isNew ? null : 'host:edit:' + host.id)
+  const [f, setF] = useState(() => ({...blank, ...draftOf.saved}))
+  useKeepDraft(draftOf, {...f, password: '', telnet_password: '', ftp_password: ''})
   const [showPw, setShowPw] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -161,6 +173,7 @@ export function HostForm({host, isNew, groups, defaultGroupId, hosts, identities
       const saved = await be.hosts.saveHost(h)
       if (f.telnet_on && f.telnet_password) await be.hosts.setTelnetPassword(saved.id, f.telnet_password)
       if (f.ftp_on && f.ftp_password) await be.hosts.setFtpPassword(saved.id, f.ftp_password)
+      draftOf.finish()
       return saved
     } catch (e) {
       setErr(errMsg(e))
@@ -213,6 +226,7 @@ export function HostForm({host, isNew, groups, defaultGroupId, hosts, identities
           {onConnect && <button className="primary" onClick={connect} disabled={busy}>{t('Connect')}</button>}
         </>
       }>
+      {draftOf.saved && <DraftNotice at={draftOf.at} secrets onDiscard={() => { draftOf.finish(); onDiscardDraft() }} />}
       <Section title={t('Address')}>
         <div className="addr-row">
           <span className="tile env-none"><IconServer size={20} /></span>

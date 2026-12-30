@@ -144,4 +144,7 @@ export default {
   "a shortcut can have at most two steps": "ショートカットは最大2ステップです",
   "Vutty cannot reach its backend from this window. Close the window and open it again; if it keeps happening, restart Vutty.": "このウィンドウから Vutty のバックエンドに接続できません。ウィンドウを閉じて開き直してください。改善しない場合は Vutty を再起動してください。",
   "not available in the settings window": "設定ウィンドウでは利用できません",
+  "Restored the unsaved draft from {time}.": "{time} の未保存の下書きを復元しました。",
+  "Passwords and keys are not kept in a draft: type them again.": "パスワードと鍵は下書きに保存されません。もう一度入力してください。",
+  "Discard draft": "下書きを破棄",
 } as Record<string, string>

@@ -144,4 +144,7 @@ export default {
   "a shortcut can have at most two steps": "một phím tắt có tối đa hai bước",
   "Vutty cannot reach its backend from this window. Close the window and open it again; if it keeps happening, restart Vutty.": "Vutty không thể kết nối tới phần backend từ cửa sổ này. Hãy đóng cửa sổ rồi mở lại; nếu vẫn lỗi, hãy khởi động lại Vutty.",
   "not available in the settings window": "không khả dụng trong cửa sổ cài đặt",
+  "Restored the unsaved draft from {time}.": "Đã khôi phục bản nháp chưa lưu từ {time}.",
+  "Passwords and keys are not kept in a draft: type them again.": "Mật khẩu và khoá không được lưu trong bản nháp: hãy nhập lại.",
+  "Discard draft": "Bỏ bản nháp",
 } as Record<string, string>

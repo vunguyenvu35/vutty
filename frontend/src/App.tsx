@@ -52,6 +52,7 @@ import {errMsg} from './lib/util'
 import {useToast} from './lib/ui/Toast'
 import {useConfirm} from './lib/ui/Confirm'
 import {DragBar} from './lib/ui/DragBar'
+import {clearAllDrafts} from './lib/ui/formDraft'
 import type {DropSide, Leaf} from './lib/layout'
 import type {Cluster, ForwardType, Group, PortForward, Host, Identity, RedisConn, Settings, Snippet, SSHLink, VaultStatus} from './lib/types'
 
@@ -122,6 +123,8 @@ export default function App({initial}: {/** an app window opened for this place 
   const appearance = useAppearance(settings.theme)
 
   const refreshVault = useCallback(async () => setVault(await be.vault.status()), [be])
+  // what was typed in unsaved "new …" forms is not kept past a lock
+  useEffect(() => { if (vault && !vault.unlocked) clearAllDrafts() }, [vault])
   const refreshData = useCallback(async () => {
     const [g, h, i, sn, cl, rc] = await Promise.all([be.hosts.listGroups(), be.hosts.listHosts({}), be.vault.listIdentities(), be.snippets.list(), be.clusters.list().catch(() => [] as Cluster[]), be.redisConns.list().catch(() => [] as RedisConn[])])
     setClusters(cl ?? [])

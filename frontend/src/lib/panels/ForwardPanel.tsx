@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react'
+import {useEffect, useMemo, useState} from 'react'
 import {Section, SidePanel} from '../ui/Modal'
 import {Select} from '../ui/Select'
 import {OsIcon} from '../ui/OsIcon'
@@ -8,6 +8,7 @@ import {useToast} from '../ui/Toast'
 import {errMsg} from '../util'
 import {t, useT} from '../i18n'
 import {ForwardDiagram} from './ForwardDiagram'
+import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 import type {ForwardType, Group, Host, PortForward} from '../types'
 
 /** The name of a forwarding type in the language of the interface (read when called, so call it while rendering). */
@@ -52,24 +53,38 @@ const validPort = (s: string) => /^\d+$/.test(s.trim()) && Number(s) >= 1 && Num
  * The docked "New Port Forwarding" panel, a wizard: type → port and bind address → host →
  * destination → label. "Skip wizard" (and editing a rule) shows everything on one page instead.
  */
-export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onChanged, onDraft}: Props) {
+type FwDraft = {step: Step; type: ForwardType; label: string; host: string; bindAddr: string; bindPort: string; destHost: string; destPort: string; auto: boolean; pub: boolean}
+
+export function ForwardPanel(props: Props) {
+  const [gen, restart] = useRemount()
+  return <ForwardPanelInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function ForwardPanelInner({hosts, groups = [], forward, hostId, onClose, onChanged, onDraft, onDiscardDraft}: Props & {onDiscardDraft(): void}) {
   const be = useBackend()
   const toast = useToast()
   const t = useT()
-  const [step, setStep] = useState<Step>(forward ? 'form' : 'type')
-  const [type, setTypeState] = useState<ForwardType>(forward?.type ?? 'local')
-  const [label, setLabelState] = useState(forward?.label ?? '')
-  const [host, setHost] = useState(forward?.host_id ?? hostId ?? hosts[0]?.id ?? '')
-  const [bindAddr, setBindAddr] = useState(forward?.bind_addr ?? '127.0.0.1')
-  const [bindPort, setBindPort] = useState(forward?.bind_port ? String(forward.bind_port) : '')
-  const [destHost, setDestHost] = useState(forward?.dest_host ?? '')
-  const [destPort, setDestPort] = useState(forward?.dest_port ? String(forward.dest_port) : '')
-  const [auto, setAuto] = useState(forward?.auto_start ?? false)
-  const [pub, setPub] = useState(forward?.allow_public_bind ?? false)
+  const draft = useDraft<FwDraft>(forward ? 'forward:edit:' + forward.id : 'forward:new:' + (hostId ?? ''))
+  const d = draft.saved
+  const [step, setStep] = useState<Step>(d?.step ?? (forward ? 'form' : 'type'))
+  const [type, setTypeState] = useState<ForwardType>(d?.type ?? forward?.type ?? 'local')
+  const [label, setLabelState] = useState(d?.label ?? forward?.label ?? '')
+  const [host, setHost] = useState(d?.host ?? forward?.host_id ?? hostId ?? hosts[0]?.id ?? '')
+  const [bindAddr, setBindAddr] = useState(d?.bindAddr ?? forward?.bind_addr ?? '127.0.0.1')
+  const [bindPort, setBindPort] = useState(d?.bindPort ?? (forward?.bind_port ? String(forward.bind_port) : ''))
+  const [destHost, setDestHost] = useState(d?.destHost ?? forward?.dest_host ?? '')
+  const [destPort, setDestPort] = useState(d?.destPort ?? (forward?.dest_port ? String(forward.dest_port) : ''))
+  const [auto, setAuto] = useState(d?.auto ?? forward?.auto_start ?? false)
+  const [pub, setPub] = useState(d?.pub ?? forward?.allow_public_bind ?? false)
   const [filter, setFilter] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
+  useKeepDraft<FwDraft>(draft, {step, type, label, host, bindAddr, bindPort, destHost, destPort, auto, pub})
+  // the draft card of the page shows a rule given back from its draft
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (d) onDraft({label: d.label, type: d.type}) }, [])
+  const notice = d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDraft({label: '', type: 'local'}); onDiscardDraft() }} />
   const setType = (ty: ForwardType) => { setTypeState(ty); onDraft({label, type: ty}) }
   const setLabel = (v: string) => { setLabelState(v); onDraft({label: v, type}) }
   const dynamic = type === 'dynamic'
@@ -85,6 +100,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
         ...(forward ?? {}), host_id: host, type, label: label.trim(), bind_addr: bindAddr.trim() || '127.0.0.1', bind_port: Number(bindPort) || 0,
         dest_host: dynamic ? '' : destHost.trim(), dest_port: dynamic ? 0 : Number(destPort) || 0, auto_start: auto, allow_public_bind: pub,
       })
+      draft.finish()
       toast.info(forward ? t('Port forwarding saved') : t('Port forwarding added'))
       onChanged()
       onClose()
@@ -114,6 +130,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
   if (step === 'type') {
     return (
       <SidePanel title={title} onClose={onClose}>
+        {notice}
         <Section>
           <h4 className="fw-question">{t('Select the port forwarding type:')}</h4>
           <TypeSwitch value={type} onChange={setType} />
@@ -130,6 +147,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
     const remote = type === 'remote'
     return (
       <SidePanel title={title} onClose={onClose}>
+        {notice}
         <Section>
           {back('type')}
           <h4 className="fw-question">{remote ? t('Set the remote port and binding address:') : t('Set the local port and binding address:')}</h4>
@@ -157,6 +175,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
     const pick = (h: Host) => { setHost(h.id); setErr(''); setStep(dynamic ? 'label' : 'dest') }
     return (
       <SidePanel title={t('Select Host')} onClose={onClose}>
+        {notice}
         <Section>
           {back('port')}
           <ForwardDiagram type={type} highlight={1} />
@@ -182,6 +201,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
   if (step === 'dest') {
     return (
       <SidePanel title={title} onClose={onClose}>
+        {notice}
         <Section>
           {back(preselected ? 'port' : 'host')}
           <h4 className="fw-question">{t('Set the destination address and port:')}</h4>
@@ -202,6 +222,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
     return (
       <SidePanel title={title} onClose={onClose}
         footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={save}>{t('Save')}</button></>}>
+          {notice}
         <Section>
           {back(dynamic ? (preselected ? 'port' : 'host') : 'dest')}
           <h4 className="fw-question">{t('Name this rule:')}</h4>
@@ -218,6 +239,7 @@ export function ForwardPanel({hosts, groups = [], forward, hostId, onClose, onCh
   return (
     <SidePanel title={title} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={save}>{t('Save')}</button></>}>
+        {notice}
       <Section>
         <TypeSwitch value={type} onChange={setType} />
         <input aria-label={t('Label')} value={label} onChange={e => setLabel(e.target.value)} placeholder={ruleName} autoFocus />

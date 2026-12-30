@@ -5,6 +5,7 @@ import {Section, SidePanel} from '../ui/Modal'
 import {Select} from '../ui/Select'
 import {errMsg} from '../util'
 import {ENV_OPTIONS, GroupPicker} from './ClusterForm'
+import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 import type {Env, Group, RedisConn, RedisConnInput, RedisInfo} from '../types'
 
 type TestState = {status: 'idle' | 'busy'} | {status: 'ok'; info: RedisInfo} | {status: 'error'; message: string}
@@ -35,17 +36,28 @@ function TestConnectionButton({addresses, username, password, tls, db}: {address
 }
 
 /** Add a standalone Redis (or Redis Cluster) connection, reached directly by address with no SSH host in between. */
-export function RedisConnAddForm({groups, onClose, onSaved, onGroupCreated}: {groups: Group[]; onClose(): void; onSaved(c: RedisConn): void; onGroupCreated?(g: Group): void}) {
+type AddProps = {groups: Group[]; onClose(): void; onSaved(c: RedisConn): void; onGroupCreated?(g: Group): void}
+type RedisDraft = {label: string; env: Env; groupId: string; addresses: string; username: string; tls: boolean; db: number}
+
+export function RedisConnAddForm(props: AddProps) {
+  const [gen, restart] = useRemount()
+  return <RedisConnAddInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function RedisConnAddInner({groups, onClose, onSaved, onGroupCreated, onDiscardDraft}: AddProps & {onDiscardDraft(): void}) {
   const be = useBackend()
   const t = useT()
-  const [label, setLabel] = useState('')
-  const [env, setEnv] = useState<Env>('')
-  const [groupId, setGroupId] = useState('')
-  const [addresses, setAddresses] = useState('')
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [tls, setTls] = useState(false)
-  const [db, setDb] = useState(0)
+  const draft = useDraft<RedisDraft>('redis:new')
+  const d = draft.saved
+  const [label, setLabel] = useState(d?.label ?? '')
+  const [env, setEnv] = useState<Env>(d?.env ?? '')
+  const [groupId, setGroupId] = useState(d?.groupId ?? '')
+  const [addresses, setAddresses] = useState(d?.addresses ?? '')
+  const [username, setUsername] = useState(d?.username ?? '')
+  const [password, setPassword] = useState('') // never kept in a draft
+  const [tls, setTls] = useState(d?.tls ?? false)
+  const [db, setDb] = useState(d?.db ?? 0)
+  useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -54,10 +66,11 @@ export function RedisConnAddForm({groups, onClose, onSaved, onGroupCreated}: {gr
     if (!addresses.trim()) return setErr(t('At least one address is required'))
     setBusy(true)
     const input: RedisConnInput = {label: label.trim(), group_id: groupId, env, addresses: addresses.trim(), username: username.trim(), password, tls, db}
-    try { onSaved(await be.redisConns.add(input)) } catch (e) { setErr(errMsg(e)); setBusy(false) }
+    try { const c = await be.redisConns.add(input); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
     <SidePanel title={t('Add connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Add')}</button></>}>
+      {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} placeholder={t('Name')} autoFocus />
         <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />
@@ -77,17 +90,27 @@ export function RedisConnAddForm({groups, onClose, onSaved, onGroupCreated}: {gr
 }
 
 /** Edit a Redis connection: everything but the password can be changed freely; the password is left as it is unless a new one is typed. */
-export function RedisConnEditForm({conn, groups, onClose, onSaved, onGroupCreated}: {conn: RedisConn; groups: Group[]; onClose(): void; onSaved(c: RedisConn): void; onGroupCreated?(g: Group): void}) {
+type EditProps = {conn: RedisConn; groups: Group[]; onClose(): void; onSaved(c: RedisConn): void; onGroupCreated?(g: Group): void}
+
+export function RedisConnEditForm(props: EditProps) {
+  const [gen, restart] = useRemount()
+  return <RedisConnEditInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function RedisConnEditInner({conn, groups, onClose, onSaved, onGroupCreated, onDiscardDraft}: EditProps & {onDiscardDraft(): void}) {
   const be = useBackend()
   const t = useT()
-  const [label, setLabel] = useState(conn.label)
-  const [env, setEnv] = useState<Env>(conn.env ?? '')
-  const [groupId, setGroupId] = useState(conn.group_id ?? '')
-  const [addresses, setAddresses] = useState(conn.addresses)
-  const [username, setUsername] = useState(conn.username ?? '')
-  const [password, setPassword] = useState('')
-  const [tls, setTls] = useState(!!conn.tls)
-  const [db, setDb] = useState(conn.db ?? 0)
+  const draft = useDraft<RedisDraft>('redis:edit:' + conn.id)
+  const d = draft.saved
+  const [label, setLabel] = useState(d?.label ?? conn.label)
+  const [env, setEnv] = useState<Env>(d?.env ?? conn.env ?? '')
+  const [groupId, setGroupId] = useState(d?.groupId ?? conn.group_id ?? '')
+  const [addresses, setAddresses] = useState(d?.addresses ?? conn.addresses)
+  const [username, setUsername] = useState(d?.username ?? conn.username ?? '')
+  const [password, setPassword] = useState('') // never kept in a draft
+  const [tls, setTls] = useState(d?.tls ?? !!conn.tls)
+  const [db, setDb] = useState(d?.db ?? conn.db ?? 0)
+  useKeepDraft<RedisDraft>(draft, {label, env, groupId, addresses, username, tls, db})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -96,10 +119,11 @@ export function RedisConnEditForm({conn, groups, onClose, onSaved, onGroupCreate
     if (!addresses.trim()) return setErr(t('At least one address is required'))
     setBusy(true)
     const input: RedisConnInput = {label: label.trim(), group_id: groupId, env, addresses: addresses.trim(), username: username.trim(), password, tls, db}
-    try { onSaved(await be.redisConns.update(conn.id, input)) } catch (e) { setErr(errMsg(e)); setBusy(false) }
+    try { const c = await be.redisConns.update(conn.id, input); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
     <SidePanel title={t('Edit connection')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={busy} onClick={() => void save()}>{t('Save')}</button></>}>
+      {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Connection name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
         <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />

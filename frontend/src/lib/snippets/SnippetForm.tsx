@@ -4,13 +4,25 @@ import {useBackend} from '../backend'
 import {errMsg} from '../util'
 import type {Snippet} from '../types'
 import {useT} from '../i18n'
+import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 
-export function SnippetForm({snippet, onClose, onSaved}: {snippet?: Snippet; onClose(): void; onSaved(s: Snippet): void}) {
+type Props = {snippet?: Snippet; onClose(): void; onSaved(s: Snippet): void}
+type SnippetDraft = {label: string; description: string; script: string}
+
+export function SnippetForm(props: Props) {
+  const [gen, restart] = useRemount()
+  return <SnippetFormInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function SnippetFormInner({snippet, onClose, onSaved, onDiscardDraft}: Props & {onDiscardDraft(): void}) {
   const be = useBackend()
   const t = useT()
-  const [label, setLabel] = useState(snippet?.label ?? '')
-  const [description, setDescription] = useState(snippet?.description ?? '')
-  const [script, setScript] = useState(snippet?.script ?? '')
+  const draft = useDraft<SnippetDraft>(snippet ? 'snippet:edit:' + snippet.id : 'snippet:new')
+  const d = draft.saved
+  const [label, setLabel] = useState(d?.label ?? snippet?.label ?? '')
+  const [description, setDescription] = useState(d?.description ?? snippet?.description ?? '')
+  const [script, setScript] = useState(d?.script ?? snippet?.script ?? '')
+  useKeepDraft<SnippetDraft>(draft, {label, description, script})
   const [err, setErr] = useState('')
 
   const save = async () => {
@@ -18,7 +30,9 @@ export function SnippetForm({snippet, onClose, onSaved}: {snippet?: Snippet; onC
     if (!label.trim()) return setErr(t('Label is required'))
     if (!script.trim()) return setErr(t('Script is required'))
     try {
-      onSaved(await be.snippets.save({...(snippet ?? {}), label: label.trim(), description: description.trim(), script}))
+      const s = await be.snippets.save({...(snippet ?? {}), label: label.trim(), description: description.trim(), script})
+      draft.finish()
+      onSaved(s)
     } catch (e) {
       setErr(errMsg(e))
     }
@@ -27,6 +41,7 @@ export function SnippetForm({snippet, onClose, onSaved}: {snippet?: Snippet; onC
   return (
     <SidePanel title={snippet ? t('Edit snippet') : t('New snippet')} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" onClick={save}>{t('Save')}</button></>}>
+      {d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Snippet label')} value={label} onChange={e => setLabel(e.target.value)} placeholder={t('Label (for example: Docker full clean)')} autoFocus />
         <input aria-label={t('Snippet description')} value={description} onChange={e => setDescription(e.target.value)} placeholder={t('Description (optional)')} />

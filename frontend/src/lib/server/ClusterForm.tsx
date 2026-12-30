@@ -5,6 +5,7 @@ import {Section, SidePanel} from '../ui/Modal'
 import {Select} from '../ui/Select'
 import {errMsg} from '../util'
 import {IconUpload} from '../ui/Icons'
+import {DraftNotice, useDraft, useKeepDraft, useRemount} from '../ui/formDraft'
 import type {Cluster, ClusterPreview, Env, Group, KubeContext} from '../types'
 
 /** how a kubeconfig signs in, in words */
@@ -53,10 +54,10 @@ function Contexts({preview, choice, onChoice}: {preview: ClusterPreview; choice:
 }
 
 /** Chooses a kubeconfig: a file picked in the dialog of the system (its text never passes through this screen), or pasted text when no dialog is available. */
-function Picker({onPreview}: {onPreview(r: {path: string; text: string; preview: ClusterPreview} | null): void}) {
+function Picker({initialPath = '', onPreview}: {/** a file chosen before (from a draft): read again at once */ initialPath?: string; onPreview(r: {path: string; text: string; preview: ClusterPreview} | null): void}) {
   const be = useBackend()
   const t = useT()
-  const [path, setPath] = useState('')
+  const [path, setPath] = useState(initialPath)
   const [text, setText] = useState('')
   const [paste, setPaste] = useState(false)
   const [err, setErr] = useState('')
@@ -72,6 +73,8 @@ function Picker({onPreview}: {onPreview(r: {path: string; text: string; preview:
       setErr(errMsg(e))
     } finally { setBusy(false) }
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialPath) void read(initialPath, '') }, [])
   const choose = async () => {
     let p = ''
     try { p = await be.system.pickFile(t('Choose a kubeconfig file')) } catch { setPaste(true); return } // no dialog here: paste it
@@ -157,15 +160,27 @@ function DefaultNamespace({value, onChange, fallback}: {value: string; onChange(
 export const ENV_OPTIONS = (t: ReturnType<typeof useT>) => [{value: '', label: t('No environment')}, {value: 'dev', label: 'dev'}, {value: 'staging', label: 'staging'}, {value: 'prod', label: t('prod (production)')}]
 
 /** Add a cluster from a kubeconfig, or (with `replace`) give a cluster a new kubeconfig. */
-export function ClusterAddForm({groups, replace, onClose, onSaved, onGroupCreated}: {groups: Group[]; replace?: Cluster; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void}) {
+type AddProps = {groups: Group[]; replace?: Cluster; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void}
+/** a draft of a new cluster: the path of the kubeconfig file, never its text (pasted text is not kept) */
+type ClusterDraft = {path: string; choice: string; label: string; env: Env; groupId: string; namespace: string}
+
+export function ClusterAddForm(props: AddProps) {
+  const [gen, restart] = useRemount()
+  return <ClusterAddInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function ClusterAddInner({groups, replace, onClose, onSaved, onGroupCreated, onDiscardDraft}: AddProps & {onDiscardDraft(): void}) {
   const be = useBackend()
   const t = useT()
+  const draft = useDraft<ClusterDraft>(replace ? null : 'cluster:new')
+  const d = draft.saved
   const [read, setRead] = useState<{path: string; text: string; preview: ClusterPreview} | null>(null)
   const [choice, setChoice] = useState('')
-  const [label, setLabel] = useState('')
-  const [env, setEnv] = useState<Env>('')
-  const [groupId, setGroupId] = useState('')
-  const [namespace, setNamespace] = useState('')
+  const [label, setLabel] = useState(d?.label ?? '')
+  const [env, setEnv] = useState<Env>(d?.env ?? '')
+  const [groupId, setGroupId] = useState(d?.groupId ?? '')
+  const [namespace, setNamespace] = useState(d?.namespace ?? '')
+  useKeepDraft<ClusterDraft>(draft, {path: read?.path ?? '', choice, label, env, groupId, namespace})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const preview = read?.preview
@@ -173,7 +188,8 @@ export function ClusterAddForm({groups, replace, onClose, onSaved, onGroupCreate
     setRead(r)
     setErr('')
     const list = r?.preview.contexts ?? []
-    setChoice((list.find(c => c.current) ?? list[0])?.name ?? '')
+    const wanted = !read && d?.path && r?.path === d.path ? list.find(c => c.name === d.choice) : undefined // the context of the draft, the first time
+    setChoice((wanted ?? list.find(c => c.current) ?? list[0])?.name ?? '')
   }
   const chosen = preview?.contexts.find(c => c.name === choice)
   const save = async () => {
@@ -184,15 +200,17 @@ export function ClusterAddForm({groups, replace, onClose, onSaved, onGroupCreate
       const c = replace
         ? await be.clusters.replaceKubeconfig(replace.id, read.path, read.text)
         : await be.clusters.add({label: label.trim() || chosen.cluster, group_id: groupId, env, path: read.path, kubeconfig: read.text, context: choice, default_namespace: namespace.trim()})
+      draft.finish()
       onSaved(c)
     } catch (e) { setErr(errMsg(e)); setBusy(false) }
   }
   return (
     <SidePanel title={replace ? t('Replace the kubeconfig of {name}', {name: replace.label}) : t('Add cluster')} onClose={onClose}
       footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" disabled={!chosen || busy} onClick={() => void save()}>{replace ? t('Replace') : t('Add')}</button></>}>
+      {d && <DraftNotice at={draft.at} secrets onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('Kubeconfig')}>
         <div className="muted">{t('Stored encrypted in your vault and never shown again. Use only a kubeconfig from someone you trust.')}</div>
-        <Picker onPreview={onPreview} />
+        <Picker initialPath={d?.path} onPreview={onPreview} />
       </Section>
       {preview && (
         <Section title={t('Contexts in this file')}>
@@ -214,14 +232,25 @@ export function ClusterAddForm({groups, replace, onClose, onSaved, onGroupCreate
 }
 
 /** Name, environment, group and the context a cluster opens with. The kubeconfig stays as it is. */
-export function ClusterEditForm({cluster, groups, onClose, onSaved, onGroupCreated, onReplace, onChanged}: {cluster: Cluster; groups: Group[]; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void; /** the panel of a new kubeconfig for this cluster */ onReplace?(): void; /** something was changed without saving the form (an approval taken back) */ onChanged?(): void}) {
+type EditProps = {cluster: Cluster; groups: Group[]; onClose(): void; onSaved(c: Cluster): void; onGroupCreated?(g: Group): void; /** the panel of a new kubeconfig for this cluster */ onReplace?(): void; /** something was changed without saving the form (an approval taken back) */ onChanged?(): void}
+type ClusterEditDraft = {label: string; env: Env; groupId: string; context: string; namespace: string}
+
+export function ClusterEditForm(props: EditProps) {
+  const [gen, restart] = useRemount()
+  return <ClusterEditInner key={gen} {...props} onDiscardDraft={restart} />
+}
+
+function ClusterEditInner({cluster, groups, onClose, onSaved, onGroupCreated, onReplace, onChanged, onDiscardDraft}: EditProps & {onDiscardDraft(): void}) {
   const be = useBackend()
   const t = useT()
-  const [label, setLabel] = useState(cluster.label)
-  const [env, setEnv] = useState<Env>(cluster.env ?? '')
-  const [groupId, setGroupId] = useState(cluster.group_id ?? '')
-  const [context, setContext] = useState(cluster.context ?? '')
-  const [namespace, setNamespace] = useState(cluster.default_namespace ?? '')
+  const draft = useDraft<ClusterEditDraft>('cluster:edit:' + cluster.id)
+  const d = draft.saved
+  const [label, setLabel] = useState(d?.label ?? cluster.label)
+  const [env, setEnv] = useState<Env>(d?.env ?? cluster.env ?? '')
+  const [groupId, setGroupId] = useState(d?.groupId ?? cluster.group_id ?? '')
+  const [context, setContext] = useState(d?.context ?? cluster.context ?? '')
+  const [namespace, setNamespace] = useState(d?.namespace ?? cluster.default_namespace ?? '')
+  useKeepDraft<ClusterEditDraft>(draft, {label, env, groupId, context, namespace})
   const [contexts, setContexts] = useState<KubeContext[]>([])
   const [approved, setApproved] = useState<string[]>(cluster.approved_exec ?? [])
   const [err, setErr] = useState('')
@@ -233,10 +262,11 @@ export function ClusterEditForm({cluster, groups, onClose, onSaved, onGroupCreat
   const save = async () => {
     setErr('')
     if (!label.trim()) return setErr(t('Name is required'))
-    try { onSaved(await be.clusters.update({...cluster, label: label.trim(), env, group_id: groupId || undefined, context, default_namespace: namespace.trim()})) } catch (e) { setErr(errMsg(e)) }
+    try { const c = await be.clusters.update({...cluster, label: label.trim(), env, group_id: groupId || undefined, context, default_namespace: namespace.trim()}); draft.finish(); onSaved(c) } catch (e) { setErr(errMsg(e)) }
   }
   return (
     <SidePanel title={t('Edit cluster')} onClose={onClose} footer={<><button onClick={onClose}>{t('Cancel')}</button><button className="primary" onClick={() => void save()}>{t('Save')}</button></>}>
+      {d && <DraftNotice at={draft.at} onDiscard={() => { draft.finish(); onDiscardDraft() }} />}
       <Section title={t('General')}>
         <input aria-label={t('Cluster name')} value={label} onChange={e => setLabel(e.target.value)} autoFocus />
         <Select label={t('Environment')} value={env} onChange={v => setEnv(v as Env)} options={ENV_OPTIONS(t)} />

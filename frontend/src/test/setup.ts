@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest'
 import {cleanup} from '@testing-library/react'
 import {afterEach, vi} from 'vitest'
+import {clearAllDrafts} from '../lib/ui/formDraft'
 
 afterEach(() => {
   cleanup()
+  clearAllDrafts() // a "new …" form left unsaved in one test must not fill the form of the next
   vi.restoreAllMocks()
 })
 

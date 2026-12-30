@@ -144,4 +144,7 @@ export default {
   "a shortcut can have at most two steps": "一个快捷键最多有两步",
   "Vutty cannot reach its backend from this window. Close the window and open it again; if it keeps happening, restart Vutty.": "此窗口无法连接 Vutty 的后端。请关闭窗口后重新打开；若仍出现，请重启 Vutty。",
   "not available in the settings window": "在设置窗口中不可用",
+  "Restored the unsaved draft from {time}.": "已恢复 {time} 未保存的草稿。",
+  "Passwords and keys are not kept in a draft: type them again.": "密码和密钥不会保存在草稿中：请重新输入。",
+  "Discard draft": "丢弃草稿",
 } as Record<string, string>
